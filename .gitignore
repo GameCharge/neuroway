@@ -1,0 +1,21 @@
+# Python virtual environment & caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# OS / IDE clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Large raw hackathon datasets (keep data/README.txt)
+data/*.edf
+data/*.fif
+data/*.csv
+data/*.npy
+data/*.mat
+data/*.zip

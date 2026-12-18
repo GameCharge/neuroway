@@ -1,0 +1,325 @@
+"""
+NeuroArt Studio — FastAPI Backend Server.
+Connects DSP, Module 2 (NeuroAnalytics), Module 3 (NeuroArchive & Synthetic Dreams),
+and serves the Museum-grade WebGL/GLSL + Web Audio Frontend.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Optional
+
+import numpy as np
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from .data_loader import EEGRecording, build_demo_archive, load_uploaded_eeg
+from .dsp import extract_window_features, slice_eeg_windows
+from .ml_models import NeuroAnalyticsEngine
+from .neuro_archive import NeuroArchiveEngine
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_DIR = ROOT_DIR / "frontend"
+
+app = FastAPI(title="NeuroArt: Brain Activity & Art-Science", version="1.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class AppState:
+    def __init__(self) -> None:
+        self.recordings: dict[str, EEGRecording] = {}
+        self.analyzed_cache: dict[str, dict] = {}
+        self.ml_engine = NeuroAnalyticsEngine()
+        self.archive_engine = NeuroArchiveEngine()
+        self.feature_names: list[str] = []
+
+    def initialize(self) -> None:
+        """Load demo archive, extract biophysical features, and train Module 2 & 3 models."""
+        recs = build_demo_archive()
+        for r in recs:
+            self.recordings[r.recording_id] = r
+
+        X_all = []
+        y_state_all = []
+        y_att_all = []
+        y_load_all = []
+        groups_all = []
+        archive_meta = []
+
+        for rec in recs:
+            windows = slice_eeg_windows(rec.raw_data, fs=rec.fs, window_sec=2.0, step_sec=0.5)
+            for t_center, win in windows:
+                feat = extract_window_features(win, fs=rec.fs)
+                if not self.feature_names:
+                    self.feature_names = feat["feature_names"]
+                sample_idx = min(int(t_center * rec.fs), rec.raw_data.shape[1] - 1)
+                st = rec.state_timeline[sample_idx] if rec.state_timeline else "relax"
+                att = float(rec.attention_timeline[sample_idx]) if rec.attention_timeline is not None else feat["heuristic_attention"]
+                ld = float(rec.load_timeline[sample_idx]) if rec.load_timeline is not None else feat["heuristic_load"]
+
+                X_all.append(feat["feature_vector"])
+                y_state_all.append(st)
+                y_att_all.append(att)
+                y_load_all.append(ld)
+                groups_all.append(rec.subject_id)
+                archive_meta.append(
+                    {
+                        "recording_id": rec.recording_id,
+                        "title": rec.title,
+                        "subject_id": rec.subject_id,
+                        "t": t_center,
+                        "true_state": st,
+                        "state": st,
+                        "iaf": feat["iaf"],
+                        "slope": feat["slope"],
+                        "connectivity": feat["connectivity"],
+                        "bands": feat["bands"],
+                        "psd_log": feat["psd_log"],
+                    }
+                )
+
+        X_mat = np.vstack(X_all)
+        self.ml_engine.fit(
+            X=X_mat,
+            y_state=np.array(y_state_all),
+            y_att=np.array(y_att_all),
+            y_load=np.array(y_load_all),
+            groups=np.array(groups_all),
+            feature_names=self.feature_names,
+        )
+        self.archive_engine.fit(
+            X=X_mat,
+            window_meta=archive_meta,
+            feature_names=self.feature_names,
+        )
+
+    def analyze_recording(self, rec: EEGRecording) -> dict:
+        """Run full DSP + Module 2 + Module 3 analysis for a recording and return unified timeline."""
+        if rec.recording_id in self.analyzed_cache:
+            return self.analyzed_cache[rec.recording_id]
+
+        windows = slice_eeg_windows(rec.raw_data, fs=rec.fs, window_sec=2.0, step_sec=0.25)
+        feats = [extract_window_features(win, fs=rec.fs) for _, win in windows]
+        X_rec = np.vstack([f["feature_vector"] for f in feats])
+
+        ml_preds = self.ml_engine.predict_windows(X_rec)
+        identity = self.archive_engine.identify_recording(X_rec)
+
+        frames = []
+        for (t_center, _), feat, pred in zip(windows, feats, ml_preds):
+            sample_idx = min(int(t_center * rec.fs), rec.raw_data.shape[1] - 1)
+            true_state = rec.state_timeline[sample_idx] if rec.state_timeline else None
+            true_att = round(float(rec.attention_timeline[sample_idx]), 3) if rec.attention_timeline is not None else None
+            true_load = round(float(rec.load_timeline[sample_idx]), 3) if rec.load_timeline is not None else None
+
+            frames.append(
+                {
+                    "t": t_center,
+                    "bands": feat["bands"],
+                    "iaf": feat["iaf"],
+                    "slope": feat["slope"],
+                    "connectivity": feat["connectivity"],
+                    "conn_matrix": feat["conn_matrix"],
+                    "raw_preview": feat["raw_preview"],
+                    "psd_log": feat["psd_log"],
+                    "attention": pred["attention"],
+                    "cognitive_load": pred["cognitive_load"],
+                    "state": pred["state"],
+                    "state_probs": pred["state_probs"],
+                    "true_state": true_state,
+                    "true_attention": true_att,
+                    "true_load": true_load,
+                    "is_synthetic": rec.is_synthetic,
+                }
+            )
+
+        mean_psd = np.mean([f["psd_log"] for f in feats], axis=0)
+        mean_iaf = round(float(np.mean([f["iaf"] for f in feats])), 2)
+        mean_slope = round(float(np.mean([f["slope"] for f in feats])), 3)
+        mean_conn = round(float(np.mean([f["connectivity"] for f in feats])), 3)
+        mean_att = round(float(np.mean([p["attention"] for p in ml_preds])), 3)
+        mean_load = round(float(np.mean([p["cognitive_load"] for p in ml_preds])), 3)
+
+        # Dominant state
+        state_counts: dict[str, int] = {}
+        for p in ml_preds:
+            state_counts[p["state"]] = state_counts.get(p["state"], 0) + 1
+        dominant_state = max(state_counts, key=state_counts.get) if state_counts else "relax"
+
+        # Mean bands across recording
+        band_keys = ["delta", "theta", "alpha", "beta", "gamma"]
+        mean_bands = {
+            k: round(float(np.mean([f["bands"][k] for f in feats])), 4) for k in band_keys
+        }
+
+        payload = {
+            "recording_id": rec.recording_id,
+            "title": rec.title,
+            "subject_id": rec.subject_id,
+            "fs": rec.fs,
+            "channels": rec.channels,
+            "duration_sec": round(rec.raw_data.shape[1] / rec.fs, 2),
+            "is_synthetic": rec.is_synthetic,
+            "summary": {
+                "dominant_state": dominant_state,
+                "state_distribution": state_counts,
+                "mean_attention": mean_att,
+                "mean_cognitive_load": mean_load,
+                "mean_iaf_hz": mean_iaf,
+                "mean_slope": mean_slope,
+                "mean_connectivity": mean_conn,
+                "mean_bands": mean_bands,
+                "psd_freqs": feats[0]["psd_freqs"] if feats else [],
+                "mean_psd_log": np.round(mean_psd, 3).tolist(),
+            },
+            "identity": identity,
+            "frames": frames,
+            "_feature_matrix": X_rec,  # internal, stripped before JSON response
+        }
+        self.analyzed_cache[rec.recording_id] = payload
+        return payload
+
+
+STATE = AppState()
+
+
+@app.on_event("startup")
+def startup_event() -> None:
+    STATE.initialize()
+
+
+# ── API Endpoints ──────────────────────────────────────────────────────────────
+
+
+@app.get("/api/recordings")
+def list_recordings() -> dict:
+    items = [
+        {
+            "recording_id": r.recording_id,
+            "title": r.title,
+            "subject_id": r.subject_id,
+            "duration_sec": round(r.raw_data.shape[1] / r.fs, 1),
+            "fs": r.fs,
+            "n_channels": len(r.channels),
+            "is_synthetic": r.is_synthetic,
+        }
+        for r in STATE.recordings.values()
+    ]
+    return {"recordings": items}
+
+
+@app.get("/api/recording/{recording_id}")
+def get_recording_analysis(recording_id: str) -> dict:
+    rec = STATE.recordings.get(recording_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail=f"Recording '{recording_id}' not found.")
+    data = STATE.analyze_recording(rec)
+    return {k: v for k, v in data.items() if not k.startswith("_")}
+
+
+@app.get("/api/metrics")
+def get_global_metrics() -> dict:
+    return {
+        "module2": STATE.ml_engine.metrics_report,
+        "module3": STATE.archive_engine.id_metrics,
+        "archive_map": STATE.archive_engine.get_archive_map(),
+        "subjects": list(STATE.archive_engine.subject_profiles.values()),
+    }
+
+
+class SearchRequest(BaseModel):
+    recording_id: str
+    frame_index: int
+    top_k: int = 4
+
+
+@app.post("/api/archive/search")
+def search_archive(req: SearchRequest) -> dict:
+    rec = STATE.recordings.get(req.recording_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Recording not found.")
+    analyzed = STATE.analyze_recording(rec)
+    X_rec = analyzed["_feature_matrix"]
+    idx = int(np.clip(req.frame_index, 0, len(X_rec) - 1))
+    query_vec = X_rec[idx]
+    query_frame = analyzed["frames"][idx]
+
+    result = STATE.archive_engine.search_similar(
+        query_vec=query_vec,
+        exclude_recording_id=req.recording_id,
+        top_k=req.top_k,
+    )
+    result["query_frame"] = {
+        "t": query_frame["t"],
+        "state": query_frame["state"],
+        "iaf": query_frame["iaf"],
+        "bands": query_frame["bands"],
+        "psd_log": query_frame["psd_log"],
+        "psd_freqs": analyzed["summary"]["psd_freqs"],
+    }
+    return result
+
+
+class DreamRequest(BaseModel):
+    trajectory: list[str] = ["relax", "focus", "load", "relax"]
+    duration_sec: float = 24.0
+    creativity: float = 0.35
+    subject_style: Optional[str] = None
+
+
+@app.post("/api/dream/synthesize")
+def synthesize_dream(req: DreamRequest) -> dict:
+    duration = float(np.clip(req.duration_sec, 8.0, 60.0))
+    creativity = float(np.clip(req.creativity, 0.05, 1.0))
+    rec, validation = STATE.archive_engine.synthesize_dream(
+        trajectory=req.trajectory,
+        duration_sec=duration,
+        creativity=creativity,
+        subject_style=req.subject_style,
+        ml_engine=STATE.ml_engine,
+    )
+    STATE.recordings[rec.recording_id] = rec
+    analyzed = STATE.analyze_recording(rec)
+    clean_analyzed = {k: v for k, v in analyzed.items() if not k.startswith("_")}
+    return {
+        "recording": clean_analyzed,
+        "validation": validation,
+    }
+
+
+@app.post("/api/upload")
+async def upload_eeg(
+    file: UploadFile = File(...),
+    fs: float = Form(250.0),
+    subject_id: str = Form("Uploaded_Subject"),
+) -> dict:
+    content = await file.read()
+    try:
+        rec = load_uploaded_eeg(file.filename or "upload.csv", content, fs=fs, subject_id=subject_id)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    STATE.recordings[rec.recording_id] = rec
+    # Invalidate cache if re-uploaded with same name
+    STATE.analyzed_cache.pop(rec.recording_id, None)
+    analyzed = STATE.analyze_recording(rec)
+    return {k: v for k, v in analyzed.items() if not k.startswith("_")}
+
+
+# ── Static Frontend ────────────────────────────────────────────────────────────
+
+if FRONTEND_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
+
+
+@app.get("/")
+def serve_index() -> FileResponse:
+    return FileResponse(str(FRONTEND_DIR / "index.html"))

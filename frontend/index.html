@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeuroWay — Мозговая активность и Art-Science</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- Full-Viewport Interactive 3D WebGL Canvas (Unified Intro + 3D Brain) -->
+  <canvas id="gl-canvas"></canvas>
+
+  <div id="gallery-hint">Режим экспозиции · нажмите H для возврата интерфейса</div>
+
+  <div id="app-shell" class="intro-hidden">
+    <!-- Minimal Floating Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div id="brand-dot" style="display:none"></div>
+        <div class="brand-title">NeuroWay</div>
+        <div class="brand-sub">ГУАП × РЕГО</div>
+      </div>
+
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="install">Инсталляция</button>
+        <button class="tab-btn" data-tab="analytics">Нейроаналитика</button>
+        <button class="tab-btn" data-tab="archive">Архив и сны</button>
+      </nav>
+
+      <div class="controls-right">
+        <select id="recording-select" title="Выбрать запись ЭЭГ"></select>
+        <label class="btn" title="Загрузить файл ЭЭГ (.edf, .csv, .npy, .fif)">
+          + Файл
+          <input id="file-upload" type="file" accept=".csv,.edf,.fif,.npy" style="display:none" />
+        </label>
+        <button id="btn-passport" class="btn btn-outline">Паспорт</button>
+        <button id="btn-gallery" class="btn" title="Скрыть интерфейс (клавиша H)">Скрыть</button>
+      </div>
+    </header>
+
+    <main class="views">
+      <!-- ── VIEW 1: FLOATING 3D EXHIBITION ──────────────────────────────── -->
+      <section id="view-install" class="view active">
+        <div class="hud-row">
+          <!-- Left Floating Kinetic Telemetry (No Box!) -->
+          <aside class="left-rail">
+            <div>
+              <div id="hud-state" class="state-pill relax">Релакс</div>
+            </div>
+
+            <div class="telemetry-list">
+              <div class="tele-item">
+                <div class="k">Внимание</div>
+                <div id="hud-att" class="v">50%</div>
+              </div>
+              <div class="tele-item">
+                <div class="k">Нагрузка</div>
+                <div id="hud-load" class="v">40%</div>
+              </div>
+              <div class="tele-item">
+                <div class="k">Пик альфа</div>
+                <div id="hud-iaf" class="v">10.0 Гц</div>
+              </div>
+              <div class="tele-item">
+                <div class="k">Связность</div>
+                <div id="hud-conn" class="v">60%</div>
+              </div>
+            </div>
+
+            <div class="band-section">
+              <div class="band-header">
+                <span>Спектр ритмов</span>
+                <button id="btn-band-all" class="band-reset-btn active" data-band="0">Все</button>
+              </div>
+              <div id="band-bars" class="band-bars">
+                <div class="band-row" data-band="1" title="Изолировать Delta (0.5–4 Гц)">
+                  <span>Delta</span>
+                  <div class="bar-track"><div id="bar-delta" class="bar-fill" style="background:#527af5;width:20%"></div></div>
+                  <span id="val-delta">20%</span>
+                </div>
+                <div class="band-row" data-band="2" title="Изолировать Theta (4–8 Гц)">
+                  <span>Theta</span>
+                  <div class="bar-track"><div id="bar-theta" class="bar-fill" style="background:#38d6b8;width:20%"></div></div>
+                  <span id="val-theta">20%</span>
+                </div>
+                <div class="band-row" data-band="3" title="Изолировать Alpha (8–13 Гц)">
+                  <span>Alpha</span>
+                  <div class="bar-track"><div id="bar-alpha" class="bar-fill" style="background:#64d2ff;width:35%"></div></div>
+                  <span id="val-alpha">35%</span>
+                </div>
+                <div class="band-row" data-band="4" title="Изолировать Beta (13–30 Гц)">
+                  <span>Beta</span>
+                  <div class="bar-track"><div id="bar-beta" class="bar-fill" style="background:#a594ff;width:20%"></div></div>
+                  <span id="val-beta">20%</span>
+                </div>
+                <div class="band-row" data-band="5" title="Изолировать Gamma (30–45 Гц)">
+                  <span>Gamma</span>
+                  <div class="bar-track"><div id="bar-gamma" class="bar-fill" style="background:#f598ce;width:5%"></div></div>
+                  <span id="val-gamma">5%</span>
+                </div>
+              </div>
+            </div>
+
+            <canvas id="oscilloscope" width="230" height="48"></canvas>
+          </aside>
+
+          <!-- Center Autonomous Dream Indicator -->
+          <div id="dream-banner" class="dream-banner">
+            Автономный синтетический сон
+          </div>
+
+          <!-- Right Floating 3D Sculpture & Sound Switcher -->
+          <aside class="right-rail">
+            <div class="shader-modes">
+              <button class="mode-btn active" data-shader="0">Мозг · частицы</button>
+              <button class="mode-btn" data-shader="1">Вихрь · Anadol</button>
+              <button class="mode-btn" data-shader="2">Волны · океан</button>
+            </div>
+
+            <div class="audio-rail">
+              <select id="instrument-select" title="Выбрать инструмент" style="width:175px">
+                <option value="handpan">Ханг · стекло</option>
+                <option value="guitar">Гитара · струна</option>
+                <option value="harp">Арфа · эфир</option>
+                <option value="cosmos">Синт · космос</option>
+                <option value="piano">Рояль · felt</option>
+              </select>
+              <div style="display:flex;gap:12px">
+                <button id="btn-mute" class="btn">Звук вкл</button>
+                <button id="btn-record" class="btn btn-danger">● Запись</button>
+              </div>
+              <div class="rail-hint">
+                Мышь — вращение<br/>Колёсико — масштаб
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <!-- Bottom-Center Minimal Architectural Scrubber -->
+        <div class="player-bar">
+          <button id="btn-play" class="play-btn">▶ Старт</button>
+          <input id="timeline-slider" type="range" min="0" max="100" value="0" />
+          <div id="time-readout" class="time-readout">00.0 / 36.0s</div>
+        </div>
+      </section>
+
+      <!-- ── VIEW 2: MODULE 2 (EDITORIAL NEUROANALYTICS) ─────────────────── -->
+      <section id="view-analytics" class="view">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="label">Доминирующее состояние</div>
+            <div id="m2-dom-state" class="val" style="color:var(--accent)">—</div>
+            <div id="m2-rec-meta" class="sub">—</div>
+          </div>
+          <div class="kpi-card">
+            <div class="label">Внимание / Когнитивная нагрузка</div>
+            <div id="m2-att-load" class="val">—</div>
+            <div id="m2-reg-metrics" class="sub">MAE и R² на GroupKFold</div>
+          </div>
+          <div class="kpi-card">
+            <div class="label">Честная кросс-валидация</div>
+            <div id="m2-honest-f1" class="val" style="color:#69db7c">—</div>
+            <div id="m2-leak-compare" class="sub">Сравнение с Random Split</div>
+          </div>
+          <div class="kpi-card">
+            <div class="label">Биофизика (IAF · 1/f)</div>
+            <div id="m2-biophysics" class="val">—</div>
+            <div class="sub">Пик альфа-ритма и наклон спектра</div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-head">
+            <div class="panel-title">Динамика внимания, нагрузки и состояний</div>
+            <div class="panel-note">Кликните по графику, чтобы перейти в этот момент инсталляции</div>
+          </div>
+          <canvas id="chart-timeline" class="chart-canvas tall clickable" width="1100" height="250"></canvas>
+        </div>
+
+        <div class="two-col">
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">Важность признаков</div>
+              <div class="panel-note">ExtraTrees · биофизические метрики</div>
+            </div>
+            <canvas id="chart-importance" class="chart-canvas" width="600" height="220"></canvas>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">Матрица ошибок</div>
+              <div class="panel-note">Subject-wise OOF без утечки</div>
+            </div>
+            <div id="cm-container"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── VIEW 3: MODULE 3 (NEURO-ARCHIVE, IDENTITY & SYNTHETIC DREAMS) ─ -->
+      <section id="view-archive" class="view">
+        <div class="three-col">
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">Идентификация субъекта</div>
+              <div id="m3-id-cv" class="panel-note" style="color:#69db7c">CV: —</div>
+            </div>
+            <div id="m3-pred-subj" style="font-size:24px;font-weight:300;color:var(--accent)">—</div>
+            <div id="m3-candidates" class="match-list"></div>
+            <div class="panel-title" style="margin-top:8px">Спектральный профиль</div>
+            <canvas id="chart-radar" class="chart-canvas" width="360" height="210"></canvas>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">Поиск похожих фрагментов</div>
+              <button id="btn-search-similar" class="btn btn-accent">Найти</button>
+            </div>
+            <div class="form-row">
+              <span>Фрагмент записи</span>
+              <span id="m3-query-time" style="color:var(--ink)">t = 0.0s</span>
+            </div>
+            <input id="m3-query-slider" type="range" min="0" max="100" value="25" style="accent-color:var(--accent)" />
+            <div id="m3-matches" class="match-list"></div>
+            <div class="panel-title" style="margin-top:8px">2D-карта нейроархива (PCA)</div>
+            <canvas id="chart-archive-map" class="chart-canvas" width="420" height="210"></canvas>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">Синтетические сны</div>
+              <div class="panel-note" style="color:var(--synth)">Автономный режим</div>
+            </div>
+
+            <div class="dream-controls">
+              <div class="form-row">
+                <span>Сценарий</span>
+                <select id="dream-trajectory">
+                  <option value="relax,focus,load,relax">Релакс → Фокус → Нагрузка → Релакс</option>
+                  <option value="relax,relax,focus">Глубокий релакс → Пробуждение</option>
+                  <option value="focus,load,focus">Интенсивный когнитивный дрейф</option>
+                  <option value="load,relax,relax">Разгрузка и засыпание</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <span>Стиль субъекта</span>
+                <select id="dream-subject">
+                  <option value="">Коллективный сон</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <span>Креативность (<span id="dream-creat-val">0.35</span>)</span>
+                <input id="dream-creativity" type="range" min="0.1" max="0.9" step="0.05" value="0.35" style="accent-color:var(--synth)" />
+              </div>
+              <div style="display:flex;gap:10px;margin-top:4px">
+                <button id="btn-gen-dream" class="btn btn-synth" style="flex:1">Сгенерировать сон</button>
+                <button id="btn-launch-dream" class="btn btn-accent" style="flex:1" disabled>Запустить</button>
+              </div>
+            </div>
+
+            <div id="dream-metrics" style="font-size:12px;color:var(--muted);line-height:1.55">
+              Создайте синтетическую ЭЭГ для автономной работы инсталляции и проверки её спектральной валидности.
+            </div>
+            <div class="panel-title">Реальная ЭЭГ vs Синтетический сон (PSD)</div>
+            <canvas id="chart-dream-psd" class="chart-canvas" width="420" height="200"></canvas>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Neuro-Passport Modal -->
+  <div id="passport-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="panel-head">
+        <div class="panel-title">Нейро-паспорт</div>
+        <button id="btn-close-passport" class="btn">Закрыть</button>
+      </div>
+      <div id="passport-preview"></div>
+      <div class="modal-actions">
+        <button id="btn-dl-svg" class="btn btn-accent" style="flex:1">Скачать SVG</button>
+        <button id="btn-dl-png" class="btn btn-outline" style="flex:1">Скачать PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

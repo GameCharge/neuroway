@@ -1,0 +1,787 @@
+:root {
+  --void: #04060a;
+  --sheet: rgba(6, 9, 15, 0.92);
+  --hairline: rgba(243, 245, 248, 0.11);
+  --hairline-strong: rgba(243, 245, 248, 0.28);
+  --ink: #f3f5f8;
+  --muted: #7c879b;
+  --accent: #64d2ff;
+  --synth: #a594ff;
+  --warm: #e6b87d;
+  --alert: #e07a68;
+  --sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "Cascadia Code", ui-monospace, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: var(--void);
+  color: var(--ink);
+  font-family: var(--sans);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Full-Viewport 3D WebGL Canvas */
+#gl-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  display: block;
+  cursor: grab;
+}
+
+#intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #04060a;
+  cursor: pointer;
+  opacity: 1;
+  transition: opacity 1.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#intro-overlay.fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+
+#intro-canvas {
+  width: 100vw;
+  height: 100vh;
+  display: block;
+}
+
+#gl-canvas:active {
+  cursor: grabbing;
+}
+
+#app-shell {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#app-shell.intro-hidden {
+  opacity: 0;
+}
+
+#app-shell.intro-hidden * {
+  pointer-events: none !important;
+}
+
+body.gallery-mode #app-shell {
+  opacity: 0;
+}
+
+#gallery-hint {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: rgba(243, 245, 248, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+body.gallery-mode #gallery-hint {
+  opacity: 1;
+}
+
+/* ── MINIMAL FLOATING TOP BAR (ZERO HEAVY HEADER BOX) ──────────────────────── */
+.topbar {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 20px 34px 14px;
+  background: linear-gradient(180deg, rgba(4, 6, 10, 0.82) 0%, rgba(4, 6, 10, 0) 100%);
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.brand-title {
+  font-size: 19px;
+  font-weight: 300;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.brand-sub {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Minimal Underline Navigation */
+.tabs {
+  display: flex;
+  gap: 28px;
+}
+
+.tab-btn {
+  position: relative;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 400;
+  padding: 6px 2px;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.tab-btn:hover {
+  color: var(--ink);
+}
+
+.tab-btn.active {
+  color: var(--ink);
+}
+
+.tab-btn.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 1px;
+  background: var(--ink);
+}
+
+.controls-right {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 14px;
+}
+
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-color: rgba(12, 17, 28, 0.72);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' fill='none' stroke='%238c96a8' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  color: var(--ink);
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  padding: 7px 30px 7px 12px;
+  font-family: var(--sans);
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+  max-width: 215px;
+  backdrop-filter: blur(12px);
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+select option {
+  background: #090d16;
+  color: var(--ink);
+  padding: 8px;
+}
+
+select:hover {
+  border-color: var(--hairline-strong);
+  background-color: rgba(18, 25, 40, 0.88);
+}
+
+select:focus {
+  border-color: rgba(100, 210, 255, 0.58);
+}
+
+.btn {
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  padding: 5px 8px;
+  font-family: var(--sans);
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.btn:hover {
+  color: var(--ink);
+}
+
+.btn-outline {
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  padding: 6px 12px;
+  color: var(--ink);
+}
+
+.btn-outline:hover {
+  border-color: var(--hairline-strong);
+  background: rgba(243, 245, 248, 0.04);
+}
+
+.btn-accent {
+  border: 1px solid rgba(100, 210, 255, 0.45);
+  border-radius: 2px;
+  padding: 6px 12px;
+  color: var(--accent);
+}
+
+.btn-accent:hover {
+  background: rgba(100, 210, 255, 0.10);
+}
+
+.btn-synth {
+  border: 1px solid rgba(165, 148, 255, 0.5);
+  border-radius: 2px;
+  padding: 6px 12px;
+  color: var(--synth);
+}
+
+.btn-synth:hover {
+  background: rgba(165, 148, 255, 0.12);
+}
+
+.btn-danger {
+  color: var(--alert);
+}
+
+/* ── VIEWS ─────────────────────────────────────────────────────────────────── */
+.views {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+.view {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+
+.view.active {
+  display: flex;
+}
+
+/* ── VIEW 1: FLOATING EXHIBITION TELEMETRY (NO BOXED CARDS!) ───────────────── */
+#view-install {
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 20px 34px 26px;
+  pointer-events: none;
+}
+
+.hud-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex: 1;
+}
+
+/* Left Floating Column — pure typography & hairlines directly over the void */
+.left-rail {
+  pointer-events: auto;
+  width: 230px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 12px;
+}
+
+.state-pill {
+  font-size: 32px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  color: var(--ink);
+}
+
+.state-pill.relax { color: var(--accent); }
+.state-pill.focus { color: var(--ink); }
+.state-pill.load  { color: var(--warm); }
+
+.telemetry-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+
+.tele-item .k {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.tele-item .v {
+  font-size: 16px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+/* Interactive Hairline Rhythm Threads */
+.band-section {
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.band-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.band-reset-btn {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.band-reset-btn.active {
+  color: var(--accent);
+}
+
+.band-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.band-row {
+  display: grid;
+  grid-template-columns: 46px 1fr 30px;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 5px 0;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.18s, opacity 0.18s;
+}
+
+.band-row:hover {
+  color: var(--ink);
+}
+
+.band-row.selected {
+  color: var(--ink);
+}
+
+.band-bars.filtered .band-row:not(.selected) {
+  opacity: 0.32;
+}
+
+.bar-track {
+  height: 2px;
+  background: rgba(243, 245, 248, 0.10);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  transition: width 0.18s linear;
+}
+
+#oscilloscope {
+  width: 100%;
+  height: 48px;
+  display: block;
+  opacity: 0.85;
+}
+
+/* Center Dream Indicator */
+.dream-banner {
+  display: none;
+  align-self: flex-start;
+  margin-top: 6px;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: var(--synth);
+  border-bottom: 1px solid rgba(165, 148, 255, 0.45);
+  padding-bottom: 4px;
+}
+
+.dream-banner.visible {
+  display: inline-block;
+}
+
+/* Right Exhibition Mode Rail (Vertical Sculptural Index) */
+.right-rail {
+  pointer-events: auto;
+  width: 190px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 22px;
+  padding-top: 12px;
+}
+
+.shader-modes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  width: 100%;
+}
+
+.mode-btn {
+  position: relative;
+  width: 100%;
+  text-align: right;
+  background: transparent;
+  border: none;
+  padding: 8px 14px 8px 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 400;
+  cursor: pointer;
+  transition: color 0.2s ease, padding-right 0.2s ease;
+}
+
+.mode-btn::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2px;
+  height: 0;
+  background: var(--accent);
+  transition: height 0.22s ease;
+}
+
+.mode-btn:hover {
+  color: var(--ink);
+}
+
+.mode-btn.active {
+  color: var(--ink);
+  padding-right: 18px;
+}
+
+.mode-btn.active::after {
+  height: 18px;
+}
+
+.audio-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+  width: 100%;
+}
+
+.rail-hint {
+  font-size: 11px;
+  color: rgba(124, 135, 155, 0.72);
+  text-align: right;
+  line-height: 1.45;
+}
+
+/* Bottom-Center Minimal Architectural Scrubber */
+.player-bar {
+  pointer-events: auto;
+  align-self: center;
+  width: min(540px, 90vw);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 0;
+}
+
+.play-btn {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--hairline-strong);
+  border-radius: 999px;
+  padding: 6px 18px;
+  font-family: var(--sans);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+  min-width: 92px;
+}
+
+.play-btn:hover {
+  border-color: var(--ink);
+  background: rgba(243, 245, 248, 0.06);
+}
+
+.player-bar input[type="range"] {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 2px;
+  background: rgba(243, 245, 248, 0.18);
+  outline: none;
+  cursor: pointer;
+}
+
+.player-bar input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink);
+  cursor: pointer;
+}
+
+.time-readout {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  min-width: 78px;
+  text-align: right;
+}
+
+/* ── VIEW 2 & 3: EDITORIAL SCIENTIFIC MONOGRAPH SHEETS ─────────────────────── */
+#view-analytics, #view-archive {
+  pointer-events: auto;
+  flex-direction: column;
+  gap: 24px;
+  padding: 24px 38px 36px;
+  background: var(--sheet);
+  backdrop-filter: blur(22px);
+  overflow-y: auto;
+  border-top: 1px solid var(--hairline);
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
+}
+
+@media (max-width: 960px) {
+  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+.kpi-card {
+  padding: 16px 20px 16px 0;
+  border-right: 1px solid var(--hairline);
+}
+
+.kpi-card:last-child {
+  border-right: none;
+}
+
+.kpi-card:not(:first-child) {
+  padding-left: 20px;
+}
+
+.kpi-card .label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.kpi-card .val {
+  font-size: 26px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  margin-top: 6px;
+  letter-spacing: -0.02em;
+}
+
+.kpi-card .sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.two-col {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 32px;
+}
+
+.three-col {
+  display: grid;
+  grid-template-columns: 1fr 1.12fr 1.12fr;
+  gap: 32px;
+}
+
+@media (max-width: 1100px) {
+  .two-col, .three-col { grid-template-columns: 1fr; }
+}
+
+.panel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.panel-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.panel-note {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.chart-canvas {
+  width: 100%;
+  height: 220px;
+  display: block;
+  background: rgba(4, 6, 10, 0.55);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.chart-canvas.tall {
+  height: 250px;
+}
+
+.chart-canvas.clickable {
+  cursor: crosshair;
+}
+
+/* Confusion Matrix */
+.cm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-table th, .cm-table td {
+  border-bottom: 1px solid var(--hairline);
+  padding: 10px 8px;
+  text-align: center;
+}
+
+.cm-table th {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Match list */
+.match-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.match-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(243, 245, 248, 0.07);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.match-sim {
+  color: var(--accent);
+}
+
+/* Dream Controls */
+.dream-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.form-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.form-row select, .form-row input {
+  width: 58%;
+}
+
+/* Passport Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(4, 6, 10, 0.88);
+  backdrop-filter: blur(16px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modal-backdrop.open {
+  display: flex;
+}
+
+.modal-box {
+  background: #080c14;
+  border: 1px solid var(--hairline-strong);
+  padding: 22px;
+  max-width: 500px;
+  width: 100%;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+#passport-preview {
+  width: 100%;
+  max-height: 68vh;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+}
+
+#passport-preview svg {
+  width: 100%;
+  height: auto;
+  max-width: 420px;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 12px;
+}
