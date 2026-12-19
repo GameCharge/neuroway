@@ -15,8 +15,8 @@
       "r_audio_beta_brightness": 0.9959777805526151,
       "r_audio_mean": 0.996745699874269,
       "visual_check": {
-        "pixel_r_width": 0.9915135820430635,
-        "pixel_r_contrast": 0.9507172493004425,
+        "pixel_r_width": 0.8300123838271476,
+        "pixel_r_contrast": 0.9675298044612091,
         "sync_frames_detected": [
           100,
           375,
@@ -37,8 +37,8 @@
       "r_audio_beta_brightness": 0.9975712800469961,
       "r_audio_mean": 0.9985761743564507,
       "visual_check": {
-        "pixel_r_width": 0.9975605216291094,
-        "pixel_r_contrast": 0.9432743417978277,
+        "pixel_r_width": 0.9658133870055589,
+        "pixel_r_contrast": 0.9796671529878221,
         "sync_frames_detected": [
           100,
           375,
@@ -59,8 +59,8 @@
       "r_audio_beta_brightness": 0.9998589145874206,
       "r_audio_mean": 0.998471160150908,
       "visual_check": {
-        "pixel_r_width": 0.9932290785292485,
-        "pixel_r_contrast": 0.95185825054969,
+        "pixel_r_width": 0.8469737713826873,
+        "pixel_r_contrast": 0.9676732127596748,
         "sync_frames_detected": [
           100,
           375,
