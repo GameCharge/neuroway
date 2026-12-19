@@ -37,6 +37,115 @@
         "val_total": 45,
         "val_confusion_matrix": [
           [
+            2,
+            5,
+            8
+          ],
+          [
+            1,
+            10,
+            4
+          ],
+          [
+            1,
+            7,
+            7
+          ]
+        ]
+      },
+      {
+        "name": "Rich LogReg (C=0.03)",
+        "cv_f1_macro": 0.46285714285714286,
+        "cv_accuracy": 0.46060606060606063,
+        "val_f1_macro": 0.40404295996401257,
+        "val_accuracy": 0.4444444444444444,
+        "val_correct": 20,
+        "val_total": 45,
+        "val_confusion_matrix": [
+          [
+            2,
+            6,
+            7
+          ],
+          [
+            1,
+            11,
+            3
+          ],
+          [
+            1,
+            7,
+            7
+          ]
+        ]
+      },
+      {
+        "name": "Rich LDA (K=15)",
+        "cv_f1_macro": 0.38547008547008543,
+        "cv_accuracy": 0.3878787878787879,
+        "val_f1_macro": 0.4835164835164835,
+        "val_accuracy": 0.4888888888888889,
+        "val_correct": 22,
+        "val_total": 45,
+        "val_confusion_matrix": [
+          [
+            4,
+            3,
+            8
+          ],
+          [
+            2,
+            9,
+            4
+          ],
+          [
+            5,
+            1,
+            9
+          ]
+        ]
+      },
+      {
+        "name": "Rich LDA (shrinkage)",
+        "cv_f1_macro": 0.48399653714614344,
+        "cv_accuracy": 0.47878787878787876,
+        "val_f1_macro": 0.45296035788395717,
+        "val_accuracy": 0.4666666666666667,
+        "val_correct": 21,
+        "val_total": 45,
+        "val_confusion_matrix": [
+          [
+            4,
+            6,
+            5
+          ],
+          [
+            1,
+            10,
+            4
+          ],
+          [
+            1,
+            7,
+            7
+          ]
+        ]
+      },
+      {
+        "name": "Rich SVC-RBF (C=1.5)",
+        "cv_f1_macro": 0.44551866687789016,
+        "cv_accuracy": 0.44242424242424244,
+        "val_f1_macro": 0.43177735610373186,
+        "val_accuracy": 0.4444444444444444,
+        "val_correct": 20,
+        "val_total": 45,
+        "val_confusion_matrix": [
+          [
+            4,
+            3,
+            8
+          ],
+          [
             3,
             10,
             2
@@ -185,49 +294,49 @@
       }
     ],
     "best": {
-      "name": "Rich LDA (shrinkage)",
-      "cv_f1_macro": 0.4295768007783896,
-      "cv_accuracy": 0.4303030303030303,
-      "val_f1_macro": 0.5491452991452992,
-      "val_accuracy": 0.5555555555555556,
-      "val_correct": 25,
+      "name": "Rich LDA (K=15)",
+      "cv_f1_macro": 0.38547008547008543,
+      "cv_accuracy": 0.3878787878787879,
+      "val_f1_macro": 0.4835164835164835,
+      "val_accuracy": 0.4888888888888889,
+      "val_correct": 22,
       "val_total": 45,
       "val_confusion_matrix": [
         [
-          5,
-          8,
-          2
-        ],
-        [
+          4,
           3,
-          11,
-          1
+          8
         ],
         [
-          1,
+          2,
+          9,
+          4
+        ],
+        [
           5,
+          1,
           9
         ]
       ]
     },
     "ablation": {
       "without_occipital (O1,O2,Oz)": {
-        "val_f1_macro": 0.16666666666666666,
-        "val_accuracy": 0.3333333333333333
+        "val_f1_macro": 0.45007541478129715,
+        "val_accuracy": 0.4444444444444444
       },
       "without_frontal (Fz,F3,F4)": {
-        "val_f1_macro": 0.16666666666666666,
+        "val_f1_macro": 0.27966976264189886,
         "val_accuracy": 0.3333333333333333
       },
       "without_central_parietal (C3,C4,P3,P4)": {
-        "val_f1_macro": 0.16666666666666666,
-        "val_accuracy": 0.3333333333333333
+        "val_f1_macro": 0.30296296296296293,
+        "val_accuracy": 0.35555555555555557
       }
     },
     "test_class_counts": {
-      "rest": 26,
-      "movie": 17,
-      "focus": 17
+      "focus": 27,
+      "movie": 23,
+      "rest": 10
     }
   },
   "task_2_2": {

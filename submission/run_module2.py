@@ -21,6 +21,7 @@ from scipy.linalg import logm
 from scipy.signal import welch
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.ensemble import ExtraTreesClassifier, VotingClassifier
+from sklearn.feature_selection import SelectKBest, f_classif
 from sklearn.linear_model import HuberRegressor, LogisticRegression, Ridge
 from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, mean_absolute_error, root_mean_squared_error
 from sklearn.model_selection import GroupKFold, LeaveOneOut
@@ -137,6 +138,7 @@ def run_task_2_1() -> dict:
         ("Baseline LogReg (common.py)", lambda: make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000)), X_tr_base, X_va_base),
         ("Rich LogReg (C=0.1)", lambda: make_pipeline(StandardScaler(), LogisticRegression(C=0.1, max_iter=1000)), X_tr_rich, X_va_rich),
         ("Rich LogReg (C=0.03)", lambda: make_pipeline(StandardScaler(), LogisticRegression(C=0.03, max_iter=1000)), X_tr_rich, X_va_rich),
+        ("Rich LDA (K=15)", lambda: make_pipeline(StandardScaler(), SelectKBest(f_classif, k=15), LinearDiscriminantAnalysis(solver="lsqr", shrinkage="auto")), X_tr_rich, X_va_rich),
         ("Rich LDA (shrinkage)", lambda: make_pipeline(StandardScaler(), LinearDiscriminantAnalysis(solver="lsqr", shrinkage="auto")), X_tr_rich, X_va_rich),
         ("Rich SVC-RBF (C=1.5)", lambda: make_pipeline(StandardScaler(), SVC(C=1.5, kernel="rbf", probability=True, random_state=42)), X_tr_rich, X_va_rich),
         ("Rich ExtraTrees", lambda: ExtraTreesClassifier(n_estimators=400, max_depth=12, min_samples_leaf=2, random_state=42, n_jobs=1), X_tr_rich, X_va_rich),
@@ -178,25 +180,36 @@ def run_task_2_1() -> dict:
             best_model = model
             best_uses_base = (Xtr is X_tr_base)
 
-    # Channel ablation study on validation (for report expert points!)
+    # Channel ablation study on validation (re-fit LDA on remaining channels' spectra + covariance)
     ablation = {}
     region_masks = {
         "without_occipital (O1,O2,Oz)": [7, 8, 9],
         "without_frontal (Fz,F3,F4)": [0, 1, 2],
         "without_central_parietal (C3,C4,P3,P4)": [3, 4, 5, 6],
     }
-    if not best_uses_base:
-        for abl_name, zero_idx in region_masks.items():
-            Xva_abl = []
-            for x in X_va_raw:
-                xc = x.copy()
-                xc[zero_idx] = 0.0
-                Xva_abl.append(extract_rich_features_2_1(xc))
-            preds_abl = best_model.predict(np.vstack(Xva_abl))
-            ablation[abl_name] = {
-                "val_f1_macro": float(f1_score(y_va, preds_abl, average="macro")),
-                "val_accuracy": float(accuracy_score(y_va, preds_abl)),
-            }
+
+    def subset_features(x: np.ndarray, keep: list[int]) -> np.ndarray:
+        xs = x[keep]
+        f, pxx = welch(xs, fs=FS, window="hann", nperseg=250, axis=-1)
+        eps = 1e-8
+        bands = [(1.0, 4.0), (4.0, 8.0), (8.0, 10.0), (10.0, 13.0), (13.0, 20.0), (20.0, 30.01), (30.0, 40.01)]
+        bp = np.concatenate([np.log(pxx[:, (f >= a) & (f < b)].sum(axis=-1) * 0.5 + eps) for a, b in bands])
+        cov = np.cov(xs)
+        tr = np.trace(cov) + eps
+        log_cov = np.real(logm(cov / (tr / len(keep)) + 1e-3 * np.eye(len(keep))))
+        return np.concatenate([bp, log_cov[np.triu_indices(len(keep))]])
+
+    for abl_name, drop_idx in region_masks.items():
+        keep = [i for i in range(10) if i not in drop_idx]
+        Xtr_abl = np.vstack([subset_features(x, keep) for x in X_tr_raw])
+        Xva_abl = np.vstack([subset_features(x, keep) for x in X_va_raw])
+        abl_clf = make_pipeline(StandardScaler(), LinearDiscriminantAnalysis(solver="lsqr", shrinkage="auto"))
+        abl_clf.fit(Xtr_abl, y_tr)
+        preds_abl = abl_clf.predict(Xva_abl)
+        ablation[abl_name] = {
+            "val_f1_macro": float(f1_score(y_va, preds_abl, average="macro")),
+            "val_accuracy": float(accuracy_score(y_va, preds_abl)),
+        }
 
     # Predict test (strictly trained on train as per rules: "Учитесь только на train, настраивайте на validation")
     X_te_use = np.vstack([common_features_2_1(x) for x in X_te_raw]) if best_uses_base else X_te_rich

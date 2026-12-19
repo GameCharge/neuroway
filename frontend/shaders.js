@@ -38,7 +38,7 @@ attribute vec3 a_rand;     // x: 0..2pi, y: 0..1, z: normalized index 0..1
 attribute vec3 a_textPos;  // 3D target position on "NeuroWay" wordmark
 
 uniform vec2 u_res;
-uniform float u_time, u_yaw, u_pitch, u_camDist;
+uniform float u_time, u_alphaPhase, u_betaPhase, u_yaw, u_pitch, u_camDist;
 uniform float u_roadToText;  // 0.0 = upward particle road -> 1.0 = "NeuroWay" text
 uniform float u_textToBrain; // 0.0 = "NeuroWay" text -> 1.0 = live 3D Brain/Vortex/Waves
 uniform float u_wBrain, u_wVortex, u_wWaves;
@@ -79,11 +79,11 @@ void main() {
     spatialMask = 0.05 + 0.95 * smoothstep(0.55, 0.95, a_gyrus); bandBreath = 0.4;
   }
 
-  float wave = sin(a_pos.z * waveFreq - u_time * waveSpeed + a_pos.y * 2.4 + a_rand.x * 0.35);
+  float wave = sin(a_pos.z * waveFreq - u_betaPhase * (waveSpeed * 0.45) + a_pos.y * 2.4 + a_rand.x * 0.35);
   float waveGlow = smoothstep(0.50, 1.0, wave) * (0.32 + u_pulse * 0.90) * spatialMask;
 
   // ── WORLD 0: REAL 3D MRI BRAIN ─────────────────────────────────────────────
-  float breath = 1.0 + sin(u_time * (1.0 + u_beta * 0.4)) * (0.010 + u_alpha * 0.018) * bandBreath + u_pulse * 0.014;
+  float breath = 1.0 + sin(u_alphaPhase * 1.15) * (0.010 + u_alpha * 0.018) * bandBreath + u_pulse * 0.014;
   vec3 pBrain = a_pos * breath + a_norm * (waveGlow * (0.032 + 0.020 * bandPower) * a_gyrus);
   if (u_synthetic > 0.01 && u_wBrain > 0.5) {
     float drift = u_synthetic * (0.06 + 0.20 * sin(u_time * 0.55 + a_rand.x) * a_rand.y);
@@ -91,15 +91,31 @@ void main() {
     pBrain += a_norm * drift * 0.40;
   }
 
-  // ── WORLD 1: REFIK ANADOL 3D DATA VORTEX ───────────────────────────────────
-  vec3 pVortex = pBrain;
+  // ── WORLD 1: HARMONIC AURORA TOROID & NEURAL RIBBONS ───────────────────────
+  vec3 pVortex = vec3(0.0);
   if (u_wVortex > 0.005) {
-    float cycle = 0.5 + 0.5 * sin(u_time * 0.38 - a_region * 1.2);
-    float disp = clamp(cycle * (0.68 + u_alpha * 0.45) - u_attention * 0.24 + u_pulse * 0.14, 0.14, 1.18);
-    vec3 flow = vortexFlow(a_pos * 1.15, u_time * (0.85 + u_beta * 0.7), a_rand.x);
-    float swirl = disp * (1.25 + a_rand.y * 0.85) + length(a_pos.xz) * 0.7 * disp;
-    pVortex.xz = rot2(swirl) * pVortex.xz;
-    pVortex += flow * (0.58 * disp * (0.5 + a_rand.y * 0.7)) + a_norm * (0.22 * disp * sin(u_time * 1.2 + a_rand.x));
+    float u = a_rand.z * 6.2831853 * 3.0 + a_rand.x * 0.12;
+    float v = fract(a_rand.x * 1.73205 + a_rand.y * 0.61803) * 6.2831853;
+    float layer = smoothstep(0.25, 0.85, a_rand.y);
+
+    // Smoothly accumulated phases -> zero jitter when alpha/beta change
+    float ribbonWave = sin(u * 3.0 - u_alphaPhase * 0.85 + v * 2.0) * (0.10 + u_alpha * 0.14);
+    float fineRipple = cos(u * 7.0 + u_betaPhase * 1.35 - v * 3.0) * (0.025 + u_beta * 0.055);
+    float R = mix(0.62, 0.96, layer) + ribbonWave + u_pulse * 0.04;
+    float r = mix(0.14, 0.30, layer) * (0.85 + u_alpha * 0.45) + fineRipple;
+
+    float phi = u + u_alphaPhase * mix(0.18, -0.12, layer);
+    float theta = v + u_betaPhase * 0.32 + sin(u * 2.0) * 0.45;
+
+    float cx = (R + r * cos(theta)) * cos(phi);
+    float cz = (R + r * cos(theta)) * sin(phi);
+    float cy = r * sin(theta) * (1.15 + u_attention * 0.25) + sin(phi * 3.0 - u_alphaPhase * 0.7) * 0.16;
+
+    // Subtle organic tilt so the toroid reads as a 3D sculpture
+    vec3 tor = vec3(cx, cy, cz);
+    tor.yz = rot2(0.38) * tor.yz;
+    tor.xy = rot2(0.18 * sin(u_alphaPhase * 0.25)) * tor.xy;
+    pVortex = tor;
   }
 
   // ── WORLD 2: EXPANSIVE, CALM 3D WAVE OCEAN ─────────────────────────────────
@@ -111,8 +127,8 @@ void main() {
     float gz = (row / 180.0 - 0.5) * 3.8;
     float radialEnv = exp(-(gx * gx * 0.16 + gz * gz * 0.18));
 
-    float w1 = sin(gx * 2.1 + u_time * (0.48 + u_alpha * 0.30) + gz * 1.35) * (0.14 + u_alpha * 0.11);
-    float w2 = cos(gx * 4.2 - u_time * (0.85 + u_beta * 0.55) - gz * 2.1) * (0.045 + u_beta * 0.065);
+    float w1 = sin(gx * 2.1 + u_alphaPhase * 0.65 + gz * 1.35) * (0.14 + u_alpha * 0.11);
+    float w2 = cos(gx * 4.2 - u_betaPhase * 1.05 - gz * 2.1) * (0.045 + u_beta * 0.065);
     float w3 = sin(length(vec2(gx, gz)) * 3.4 - u_time * 0.95) * (0.03 + u_pulse * 0.045);
     pWaves = vec3(gx, (w1 + w2 + w3) * radialEnv - 0.12, gz);
   }
@@ -325,9 +341,11 @@ export class NeuroShaderEngine {
     this.gl = canvas.getContext("webgl", { preserveDrawingBuffer: true, antialias: true, depth: true });
     if (!this.gl) throw new Error("WebGL not supported");
 
-    this.mode = 0; // 0: Мозг, 1: Вихрь, 2: Волны
+    this.mode = 0; // 0: Мозг, 1: Аврора · Тороид, 2: Волны
     this.bandFilter = 0;
     this.startTime = performance.now();
+    this.alphaPhase = 0.0;
+    this.betaPhase = 0.0;
     this.introStartTime = null;
     this.introFinished = false;
     this.brainCount = 0;
@@ -421,7 +439,7 @@ export class NeuroShaderEngine {
       textPos: gl.getAttribLocation(this.partProg, "a_textPos"),
     };
     this.partU = this._uniforms(this.partProg, [
-      "u_res", "u_time", "u_yaw", "u_pitch", "u_camDist",
+      "u_res", "u_time", "u_alphaPhase", "u_betaPhase", "u_yaw", "u_pitch", "u_camDist",
       "u_roadToText", "u_textToBrain",
       "u_wBrain", "u_wVortex", "u_wWaves",
       "u_bandFilter", "u_delta", "u_theta", "u_alpha", "u_beta", "u_gamma",
@@ -546,6 +564,8 @@ export class NeuroShaderEngine {
     const dt = Math.min(0.05, (now - this.lastRenderTs) * 0.001);
     this.lastRenderTs = now;
     const elapsed = (now - this.startTime) * 0.001;
+    this.alphaPhase += dt * (0.75 + this.smooth.alpha * 0.45);
+    this.betaPhase += dt * (0.95 + this.smooth.beta * 0.70);
 
     // Smooth inertia: after releasing mouse, velocity eases seamlessly into auto-orbit (0.20 rad/s)
     if (!this.isDragging) {
@@ -612,9 +632,8 @@ export class NeuroShaderEngine {
     if (this.brainCount > 0) {
       for (let i = 0; i < 7; i++) gl.disableVertexAttribArray(i);
       gl.enable(gl.BLEND);
-      // Clean non-additive blending during intro & brain mode -> ZERO glare/whiteout!
-      const useAdditive = textToBrain > 0.95 && w[0] < 0.65;
-      gl.blendFunc(gl.SRC_ALPHA, useAdditive ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+      // Smooth non-additive blending across all 3 worlds -> zero sudden brightness pop or glare
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
       gl.useProgram(this.partProg);
 
@@ -634,6 +653,8 @@ export class NeuroShaderEngine {
       const u = this.partU;
       gl.uniform2f(u.u_res, this.canvas.width, this.canvas.height);
       gl.uniform1f(u.u_time, elapsed);
+      gl.uniform1f(u.u_alphaPhase, this.alphaPhase);
+      gl.uniform1f(u.u_betaPhase, this.betaPhase);
       gl.uniform1f(u.u_yaw, yaw);
       gl.uniform1f(u.u_pitch, pitch);
       gl.uniform1f(u.u_camDist, this.camDist);
