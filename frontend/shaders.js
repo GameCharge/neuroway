@@ -659,4 +659,115 @@ export class NeuroShaderEngine {
     }
     gl.disable(gl.DEPTH_TEST);
   }
+
+  /**
+   * Deterministic single-frame GPU render for Module 1 MP4 export (768x432).
+   * Uses the exact live NeuroWay WebGL shaders + FreeSurfer Z-occluder + 65,000 particles.
+   */
+  renderExportFrame(elapsed, alphaNorm, betaNorm, yaw, pitch, mode = 0) {
+    const gl = this.gl;
+    const W = 768;
+    const H = 432;
+    if (this.canvas.width !== W || this.canvas.height !== H) {
+      this.canvas.width = W;
+      this.canvas.height = H;
+      gl.viewport(0, 0, W, H);
+    }
+
+    const w = [mode === 0 ? 1.0 : 0.0, mode === 1 ? 1.0 : 0.0, mode === 2 ? 1.0 : 0.0];
+    // Alpha drives cortical breathing/scale & occipital glow; Beta drives bright contrast & frontal energy
+    const camDist = 4.35 - alphaNorm * 0.58;
+    const uAlpha = 0.15 + alphaNorm * 1.25;
+    const uBeta = 0.12 + betaNorm * 1.45;
+    const uAtt = 0.25 + betaNorm * 0.75;
+    const uLoad = 0.20 + betaNorm * 0.70;
+    const uPulse = 0.10 + betaNorm * 0.65;
+
+    gl.clearColor(0.016, 0.022, 0.038, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    if (w[0] > 0.5 && this.surfIndexCount > 0) {
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.disable(gl.BLEND);
+      gl.colorMask(false, false, false, false);
+      gl.depthMask(true);
+      gl.useProgram(this.occProg);
+
+      for (let i = 0; i < 7; i++) gl.disableVertexAttribArray(i);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.surfPosBuf);
+      gl.enableVertexAttribArray(this.occA.pos);
+      gl.vertexAttribPointer(this.occA.pos, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.surfNormBuf);
+      gl.enableVertexAttribArray(this.occA.norm);
+      gl.vertexAttribPointer(this.occA.norm, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.surfIdxBuf);
+
+      gl.uniform2f(this.occU.u_res, W, H);
+      gl.uniform1f(this.occU.u_time, elapsed);
+      gl.uniform1f(this.occU.u_yaw, yaw);
+      gl.uniform1f(this.occU.u_pitch, pitch);
+      gl.uniform1f(this.occU.u_camDist, camDist);
+      gl.uniform1f(this.occU.u_alpha, uAlpha);
+      gl.uniform1f(this.occU.u_pulse, uPulse);
+      gl.drawElements(gl.TRIANGLES, this.surfIndexCount, gl.UNSIGNED_SHORT, 0);
+      gl.colorMask(true, true, true, true);
+    } else {
+      gl.disable(gl.DEPTH_TEST);
+    }
+
+    if (this.brainCount > 0) {
+      for (let i = 0; i < 7; i++) gl.disableVertexAttribArray(i);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, w[0] > 0.5 ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
+      gl.depthMask(false);
+      gl.useProgram(this.partProg);
+
+      const bind = (buf, loc, sz) => {
+        if (loc < 0) return;
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, sz, gl.FLOAT, false, 0, 0);
+      };
+      bind(this.brainPosBuf, this.partA.pos, 3);
+      bind(this.brainNormBuf, this.partA.norm, 3);
+      bind(this.brainGyrBuf, this.partA.gyrus, 1);
+      bind(this.brainRegBuf, this.partA.region, 1);
+      bind(this.brainRandBuf, this.partA.rand, 3);
+      bind(this.textPosBuf, this.partA.textPos, 3);
+
+      const u = this.partU;
+      gl.uniform2f(u.u_res, W, H);
+      gl.uniform1f(u.u_time, elapsed);
+      gl.uniform1f(u.u_yaw, yaw);
+      gl.uniform1f(u.u_pitch, pitch);
+      gl.uniform1f(u.u_camDist, camDist);
+      gl.uniform1f(u.u_roadToText, 1.0);
+      gl.uniform1f(u.u_textToBrain, 1.0);
+      gl.uniform1f(u.u_wBrain, w[0]);
+      gl.uniform1f(u.u_wVortex, w[1]);
+      gl.uniform1f(u.u_wWaves, w[2]);
+      gl.uniform1f(u.u_bandFilter, 0.0);
+      gl.uniform1f(u.u_delta, 0.25);
+      gl.uniform1f(u.u_theta, 0.25);
+      gl.uniform1f(u.u_alpha, uAlpha);
+      gl.uniform1f(u.u_beta, uBeta);
+      gl.uniform1f(u.u_gamma, 0.20 + betaNorm * 0.45);
+      gl.uniform1f(u.u_attention, uAtt);
+      gl.uniform1f(u.u_load, uLoad);
+      gl.uniform1f(u.u_pulse, uPulse);
+      gl.uniform1f(u.u_synthetic, 0.0);
+
+      gl.drawArrays(gl.POINTS, 0, this.brainCount);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+    gl.disable(gl.DEPTH_TEST);
+
+    if (!this._exportBuf || this._exportBuf.length !== W * H * 4) {
+      this._exportBuf = new Uint8Array(W * H * 4);
+    }
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, this._exportBuf);
+    return this._exportBuf;
+  }
 }

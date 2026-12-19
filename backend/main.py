@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Optional
 
 import numpy as np
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -368,6 +368,121 @@ async def upload_eeg(
     STATE.analyzed_cache.pop(rec.recording_id, None)
     analyzed = STATE.analyze_recording(rec)
     return {k: v for k, v in analyzed.items() if not k.startswith("_")}
+
+
+# ── Module 1 Real WebGL -> MP4 Deterministic Exporter ──────────────────────────
+
+@app.get("/api/export/module1/params/{record_id}")
+def get_module1_export_params(record_id: str) -> dict:
+    """Return exact 750-frame alpha/beta parameters from submission/module_1 for WebGL rendering."""
+    import csv
+
+    sub_root = ROOT_DIR / "submission" / "module_1"
+    rec_dir = sub_root / record_id
+    if not rec_dir.exists():
+        rec_dir = sub_root / f"_validation_{record_id}"
+    csv_path = rec_dir / "visual_params.csv"
+    if not csv_path.exists():
+        raise HTTPException(status_code=404, detail=f"visual_params.csv not found for {record_id}")
+
+    widths, contrasts, times = [], [], []
+    with open(csv_path, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            times.append(float(row["time_s"]))
+            widths.append(float(row["width"]))
+            contrasts.append(float(row["contrast"]))
+
+    w_arr = np.array(widths, dtype=np.float64)
+    c_arr = np.array(contrasts, dtype=np.float64)
+    a_norm = (w_arr - w_arr.min()) / max(float(w_arr.max() - w_arr.min()), 1e-6)
+    b_norm = (c_arr - c_arr.min()) / max(float(c_arr.max() - c_arr.min()), 1e-6)
+    return {
+        "record_id": record_id,
+        "n_frames": len(times),
+        "times": times,
+        "alpha_norm": np.round(a_norm, 5).tolist(),
+        "beta_norm": np.round(b_norm, 5).tolist(),
+    }
+
+
+@app.websocket("/ws/export_module1/{record_id}")
+async def ws_export_module1(websocket: WebSocket, record_id: str) -> None:
+    """
+    Receive 750 deterministic 768x432 RGBA frames directly from the browser's WebGL GPU canvas,
+    stamp exact white sync squares on frames 100, 375, 650, encode H.264 visual.mp4,
+    and mux with audio.wav into neuroart.mp4 (AAC, zero sync offset).
+    """
+    import subprocess
+    import imageio_ffmpeg
+
+    await websocket.accept()
+    sub_root = ROOT_DIR / "submission" / "module_1"
+    rec_dir = sub_root / record_id
+    if not rec_dir.exists():
+        rec_dir = sub_root / f"_validation_{record_id}"
+    rec_dir.mkdir(parents=True, exist_ok=True)
+
+    W, H, FPS = 768, 432, 25
+    SYNC_FRAMES = {100, 375, 650}
+    vis_mp4 = rec_dir / "visual.mp4"
+    aud_wav = rec_dir / "audio.wav"
+    mux_mp4 = rec_dir / "neuroart.mp4"
+
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    cmd = [
+        ffmpeg_exe, "-y",
+        "-f", "rawvideo", "-vcodec", "rawvideo",
+        "-s", f"{W}x{H}", "-pix_fmt", "rgb24", "-r", str(FPS),
+        "-i", "-", "-an",
+        "-vcodec", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-preset", "medium",
+        str(vis_mp4),
+    ]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    assert proc.stdin is not None
+
+    frame_idx = 0
+    try:
+        while True:
+            msg = await websocket.receive()
+            if "bytes" in msg and msg["bytes"] is not None:
+                raw = np.frombuffer(msg["bytes"], dtype=np.uint8)
+                if raw.size != W * H * 4:
+                    continue
+                # WebGL readPixels is bottom-up -> flip vertically to top-down RGB
+                rgb = raw.reshape(H, W, 4)[::-1, :, :3].copy()
+                # Keep sync corner clean and stamp exact white square on frames 100, 375, 650
+                rgb[16:48, 714:746, :] = (4, 6, 11)
+                if frame_idx in SYNC_FRAMES:
+                    rgb[20:45, 718:743, :] = 255
+                proc.stdin.write(rgb.tobytes())
+                frame_idx += 1
+            elif "text" in msg and msg["text"] == "DONE":
+                break
+    finally:
+        proc.stdin.close()
+        proc.wait()
+
+    if aud_wav.exists() and proc.returncode == 0:
+        subprocess.run(
+            [
+                ffmpeg_exe, "-y",
+                "-i", str(vis_mp4), "-i", str(aud_wav),
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "128k",
+                "-ar", "24000", "-ac", "1", "-shortest",
+                str(mux_mp4),
+            ],
+            check=True,
+            capture_output=True,
+        )
+
+    await websocket.send_json({
+        "ok": proc.returncode == 0,
+        "record_id": record_id,
+        "frames": frame_idx,
+        "visual_mp4": str(vis_mp4),
+        "neuroart_mp4": str(mux_mp4),
+    })
+    await websocket.close()
 
 
 # ── Static Frontend ────────────────────────────────────────────────────────────

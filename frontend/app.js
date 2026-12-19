@@ -866,8 +866,87 @@ class NeuroWayApp {
     };
     img.src = url;
   }
+  async exportModule1WebGL(recordIds = ["84fe9b776dac", "060536dba7c6", "304d4d18aa91"], mode = 0) {
+    const banner = document.createElement("div");
+    banner.id = "m1-export-banner";
+    banner.style.cssText =
+      "position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:99999;" +
+      "background:#0b1220;color:#64d2ff;border:1px solid #64d2ff;padding:10px 18px;" +
+      "border-radius:10px;font:600 13px system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,0.6)";
+    banner.textContent = "WebGL → MP4: ожидание загрузки 3D-мозга FreeSurfer...";
+    document.body.appendChild(banner);
+
+    // Wait for brain mesh + surface Z-occluder to finish loading on GPU
+    while (!this.shader || this.shader.brainCount === 0 || this.shader.surfIndexCount === 0) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+
+    const origRender = this.shader.render.bind(this.shader);
+    this.shader.render = () => {}; // pause live loop while exporting at exact 768x432
+    const results = [];
+
+    try {
+      for (const rid of recordIds) {
+        banner.textContent = `WebGL → MP4: загрузка параметров ${rid}...`;
+        const res = await fetch(`/api/export/module1/params/${rid}`);
+        if (!res.ok) throw new Error(`Failed params for ${rid}`);
+        const p = await res.json();
+        const N = p.n_frames;
+
+        const proto = location.protocol === "https:" ? "wss:" : "ws:";
+        const ws = new WebSocket(`${proto}//${location.host}/ws/export_module1/${rid}`);
+        ws.binaryType = "arraybuffer";
+        await new Promise((resolve, reject) => {
+          ws.onopen = resolve;
+          ws.onerror = reject;
+        });
+
+        const donePromise = new Promise((resolve) => {
+          ws.onmessage = (ev) => resolve(JSON.parse(ev.data));
+        });
+
+        for (let i = 0; i < N; i++) {
+          const t = p.times[i];
+          const yaw = 0.40 + (2.0 * Math.PI * t) / 30.0;
+          const pitch = 0.20 + 0.07 * Math.sin((2.0 * Math.PI * t) / 15.0);
+          const pixels = this.shader.renderExportFrame(t, p.alpha_norm[i], p.beta_norm[i], yaw, pitch, mode);
+          ws.send(pixels);
+          if (i % 15 === 0) {
+            banner.textContent = `WebGL → MP4 [${rid}]: кадр ${i + 1} / ${N}`;
+            while (ws.bufferedAmount > 4 * 1024 * 1024) {
+              await new Promise((r) => setTimeout(r, 15));
+            }
+            await new Promise((r) => setTimeout(r, 0));
+          }
+        }
+
+        ws.send("DONE");
+        banner.textContent = `WebGL → MP4 [${rid}]: кодирование H.264 + AAC...`;
+        const info = await donePromise;
+        results.push(info);
+      }
+      banner.style.color = "#34d399";
+      banner.style.borderColor = "#34d399";
+      banner.textContent = `EXPORT_M1_DONE (${results.length} записей WebGL → MP4)`;
+      window.__EXPORT_M1_RESULTS__ = results;
+    } catch (err) {
+      banner.style.color = "#f43f5e";
+      banner.style.borderColor = "#f43f5e";
+      banner.textContent = `EXPORT_M1_ERROR: ${err.message}`;
+      throw err;
+    } finally {
+      this.shader.render = origRender;
+      this.shader.resize();
+    }
+    return results;
+  }
 }
 
 window.addEventListener("DOMContentLoaded", () => {
   window.neuroWayApp = new NeuroWayApp();
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("export_m1") === "1") {
+    const mode = Number(params.get("mode") || "0");
+    window.neuroWayApp.exportModule1WebGL(undefined, mode);
+  }
 });
