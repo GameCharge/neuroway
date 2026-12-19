@@ -316,14 +316,19 @@ def render_visual_frames(
     }
 
 
+def _midi_to_hz(m: float) -> float:
+    return 440.0 * (2.0 ** ((m - 69.0) / 12.0))
+
+
 def synthesize_audio(
     chord: np.ndarray, brightness: np.ndarray, out_wav: Path
 ) -> dict[str, float]:
     """
-    Synthesize 30.0 s mono 24 kHz PCM16 WAV:
-    - Low warm Am9 harmonic chord whose linear amplitude follows `chord` (alpha).
-    - High crystalline harmonic voice whose linear amplitude follows `brightness` (beta).
-    - Exact sync tones: 80 ms of 1800 Hz with sin^2 window, amp 0.23 at 4, 15, 26 s.
+    Synthesize 30.0 s mono 24 kHz PCM16 musical Handpan + Warm Pad + Reverb composition
+    matching the NeuroWay Web Audio engine (Am9 -> Fmaj7 -> Cmaj9 -> G6):
+    - Warm breathing chord pad amplitude follows `chord` (Alpha).
+    - Crystalline struck Handpan arpeggio/melody amplitude & overtone sparkle follow `brightness` (Beta).
+    - Exact sync markers: 80 ms of 1800 Hz with sin^2 window, amp 0.23 at 4, 15, 26 s (zero clipping).
     """
     n_samples = int(FS_AUDIO * DURATION_S)
     t = np.arange(n_samples, dtype=np.float64) / FS_AUDIO
@@ -332,31 +337,99 @@ def synthesize_audio(
     chord_env = np.interp(t, t_grid, chord)
     bright_env = np.interp(t, t_grid, brightness)
 
-    # Low chord (A2=110, E3=164.81, A3=220, C4=261.63, E4=329.63) — rich warm pad
-    low_freqs = [110.0, 164.81, 220.0, 261.63, 329.63]
-    low_weights = [0.32, 0.24, 0.20, 0.14, 0.10]
-    low_sig = np.zeros(n_samples, dtype=np.float64)
-    for freq, w in zip(low_freqs, low_weights):
-        # Gentle slow vibrato (0.18 Hz) for organic musicality
-        phase = 2.0 * np.pi * freq * t + 0.002 * np.sin(2.0 * np.pi * 0.18 * t)
-        low_sig += w * np.sin(phase)
-    # Normalize RMS to ~0.707 so linear amplitude matches chord_env cleanly
-    low_sig /= np.max(np.abs(low_sig)) + 1e-12
+    # Exact NeuroWay Am9 -> Fmaj7 -> Cmaj9 -> G6 progression (from frontend/audio.js)
+    progression = [
+        {"pad": [45, 52, 57, 60, 64], "arp": [57, 60, 64, 67, 69, 71, 72, 76]},  # Am9
+        {"pad": [41, 48, 53, 57, 60], "arp": [53, 57, 60, 64, 67, 69, 72, 76]},  # Fmaj7
+        {"pad": [48, 55, 60, 62, 64], "arp": [60, 64, 67, 69, 71, 72, 74, 76]},  # Cmaj9
+        {"pad": [43, 50, 55, 59, 62], "arp": [55, 59, 62, 67, 69, 71, 74, 76]},  # G6
+    ]
+    bar_dur = 3.75  # 8 bars = 30.0 s
 
-    # Bright upper harmonic shimmer (E5=659.25, A5=880.0, B5=987.77, E6=1318.51)
-    # All kept below 1500 Hz so 1800 Hz sync tone stands out cleanly!
-    high_freqs = [659.25, 880.0, 987.77, 1318.51]
-    high_weights = [0.35, 0.30, 0.20, 0.15]
-    high_sig = np.zeros(n_samples, dtype=np.float64)
-    for freq, w in zip(high_freqs, high_weights):
-        pulse = 0.85 + 0.15 * np.sin(2.0 * np.pi * 1.5 * t + freq * 0.01)
-        high_sig += w * pulse * np.sin(2.0 * np.pi * freq * t)
-    high_sig /= np.max(np.abs(high_sig)) + 1e-12
+    # 1) Warm breathing pad layer (smooth cross-faded chords)
+    pad_sig = np.zeros(n_samples, dtype=np.float64)
+    for bar_idx in range(8):
+        ch = progression[bar_idx % 4]
+        t0 = bar_idx * bar_dur
+        t1 = (bar_idx + 1) * bar_dur
+        i0 = int(t0 * FS_AUDIO)
+        i1 = min(n_samples, int((t1 + 0.45) * FS_AUDIO))
+        seg_t = (np.arange(i1 - i0, dtype=np.float64)) / FS_AUDIO
+        # Smooth bell envelope per bar with gentle overlap
+        dur_b = (i1 - i0) / FS_AUDIO
+        atk = np.clip(seg_t / 0.45, 0.0, 1.0)
+        rel = np.clip((dur_b - seg_t) / 0.55, 0.0, 1.0)
+        bar_env = (atk * rel) ** 1.3
+        bar_wave = np.zeros(i1 - i0, dtype=np.float64)
+        for j, m_note in enumerate(ch["pad"]):
+            f0 = _midi_to_hz(m_note)
+            w_n = 0.28 if j == 0 else 0.18
+            # Warm detuned chorus pair + subtle 2nd harmonic
+            bar_wave += w_n * (
+                0.62 * np.sin(2.0 * np.pi * f0 * seg_t)
+                + 0.28 * np.sin(2.0 * np.pi * (f0 * 1.0018) * seg_t + 0.7 * j)
+                + 0.10 * np.sin(2.0 * np.pi * (f0 * 2.0) * seg_t)
+            )
+        pad_sig[i0:i1] += bar_env * bar_wave
+    pad_sig /= np.max(np.abs(pad_sig)) + 1e-12
 
-    sig = chord_env * low_sig + bright_env * high_sig
+    # 2) Musical Handpan arpeggio / melody layer (struck metallic glass resonance)
+    hp_sig = np.zeros(n_samples, dtype=np.float64)
+    step_dur = bar_dur / 10.0  # 0.375 s per handpan strike -> 80 expressive notes
+    pattern = [0, 2, 4, 3, 5, 4, 6, 5, 7, 4]
+    rng = np.random.default_rng(42)
 
-    # Smooth 20 ms fade-in / fade-out on musical bed
-    fade_n = int(0.02 * FS_AUDIO)
+    for step_i in range(80):
+        t_start = step_i * step_dur + float(rng.uniform(-0.008, 0.008))
+        if t_start < 0.0 or t_start >= DURATION_S - 0.15:
+            continue
+        bar_idx = min(7, int(t_start // bar_dur))
+        ch = progression[bar_idx % 4]
+        note_m = ch["arp"][pattern[step_i % len(pattern)]]
+        f0 = _midi_to_hz(note_m)
+        # Keep overtones safely below 1650 Hz so 1800 Hz sync tone is spotless
+        f2 = min(f0 * 2.0, 1480.0)
+        f3 = min(f0 * 2.995, 1580.0)
+
+        i0 = int(t_start * FS_AUDIO)
+        note_len = min(n_samples - i0, int(1.45 * FS_AUDIO))
+        nt = np.arange(note_len, dtype=np.float64) / FS_AUDIO
+
+        # Handpan mallet strike: crisp 10ms rise + warm resonant decay
+        atk = 1.0 - np.exp(-nt / 0.009)
+        env1 = atk * np.exp(-nt / 0.58)
+        env2 = atk * np.exp(-nt / 0.24)
+        env3 = atk * np.exp(-nt / 0.11)
+
+        # Sample local brightness to boost upper harmonic shimmer on Beta peaks
+        b_loc = float(bright_env[min(i0, n_samples - 1)])
+        accent = 1.0 if (step_i % 5 == 0) else 0.72
+        note_wave = accent * (
+            0.66 * env1 * np.sin(2.0 * np.pi * f0 * nt)
+            + (0.24 + 0.18 * b_loc) * env2 * np.sin(2.0 * np.pi * f2 * nt + 0.4)
+            + (0.06 + 0.10 * b_loc) * env3 * np.sin(2.0 * np.pi * f3 * nt + 1.1)
+        )
+        hp_sig[i0 : i0 + note_len] += note_wave
+    hp_sig /= np.max(np.abs(hp_sig)) + 1e-12
+
+    # 3) Lush multi-tap algorithmic reverb (gives spacious ambient depth like Web Audio)
+    def add_reverb(x_in: np.ndarray, mix: float = 0.34) -> np.ndarray:
+        wet = np.zeros_like(x_in)
+        taps = [(0.043, 0.42), (0.079, 0.34), (0.127, 0.26), (0.193, 0.18), (0.271, 0.12)]
+        for delay_s, gain in taps:
+            d = int(delay_s * FS_AUDIO)
+            if d < len(x_in):
+                wet[d:] += gain * x_in[:-d]
+        return (1.0 - mix) * x_in + mix * wet
+
+    pad_wet = add_reverb(pad_sig, mix=0.30)
+    hp_wet = add_reverb(hp_sig, mix=0.38)
+
+    # Combine strictly modulated by chord_env (Alpha) and bright_env (Beta)
+    sig = chord_env * pad_wet * 1.25 + bright_env * hp_wet * 1.45
+
+    # Smooth 30 ms fade-in / fade-out on musical bed
+    fade_n = int(0.03 * FS_AUDIO)
     fade = np.linspace(0.0, 1.0, fade_n)
     sig[:fade_n] *= fade
     sig[-fade_n:] *= fade[::-1]
@@ -386,13 +459,12 @@ def synthesize_audio(
         wf.setframerate(FS_AUDIO)
         wf.writeframes(pcm16.tobytes())
 
-    # Verify sync tone detection via bandpass energy around 1800 Hz
+    # Verify sync tone detection via matched filter around 1800 Hz
     detected_ms_err = []
     for ts in SYNC_TIMES_S:
         c0 = int((ts - 0.15) * FS_AUDIO)
         c1 = int((ts + 0.23) * FS_AUDIO)
         seg = sig[c0:c1]
-        # Matched filter with the exact 1800 Hz sync burst
         corr = np.correlate(seg, tone, mode="valid")
         best_idx = c0 + int(np.argmax(corr))
         err_ms = abs((best_idx / FS_AUDIO) - ts) * 1000.0
@@ -438,7 +510,7 @@ def write_params_csv(path: Path, header: list[str], rows: list[list]) -> None:
         w.writerows(rows)
 
 
-def run_module1() -> dict:
+def run_module1(audio_only: bool = False) -> dict:
     with open(MOD1_DIR / "art.csv", encoding="utf-8-sig") as f:
         art_rows = list(csv.DictReader(f))
 
@@ -475,7 +547,10 @@ def run_module1() -> dict:
         aud_wav = rec_dir / "audio.wav"
         mux_mp4 = rec_dir / "neuroart.mp4"
 
-        vis_check = render_visual_frames(params["width"], params["contrast"], vis_mp4)
+        if audio_only and vis_mp4.exists():
+            vis_check = {"source": "webgl_gpu_preserved"}
+        else:
+            vis_check = render_visual_frames(params["width"], params["contrast"], vis_mp4)
         aud_check = synthesize_audio(params["chord"], params["brightness"], aud_wav)
         mux_av(vis_mp4, aud_wav, mux_mp4)
 
@@ -498,7 +573,6 @@ def run_module1() -> dict:
         print(
             f"[M1 {split:10s}] {rid}: r_vis={0.5*(r_alpha_w+r_beta_c):.4f}, "
             f"r_aud={0.5*(r_alpha_ch+r_beta_br):.4f}, "
-            f"pix_r=({vis_check['pixel_r_width']:.3f},{vis_check['pixel_r_contrast']:.3f}), "
             f"sync_err={aud_check['max_sync_error_ms']:.2f} ms, peak={aud_check['peak_amplitude']:.3f}"
         )
 
@@ -516,4 +590,5 @@ def run_module1() -> dict:
 
 
 if __name__ == "__main__":
-    run_module1()
+    import sys
+    run_module1(audio_only="--audio-only" in sys.argv)

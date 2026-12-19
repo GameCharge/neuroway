@@ -370,7 +370,7 @@ def load_hackathon_dataset() -> Optional[dict]:
     split_labels = {
         "test": "Тест",
         "validation": "Валидация",
-        "demo": "Демо",
+        "demo": "Эталон",
         "train": "Обучение",
     }
     test_idx = 0

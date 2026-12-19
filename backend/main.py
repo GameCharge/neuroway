@@ -291,6 +291,26 @@ def get_global_metrics() -> dict:
     }
 
 
+@app.get("/api/hackathon-summary")
+def get_hackathon_summary() -> dict:
+    """Return official hackathon submission metrics from Modules 1, 2, and 3."""
+    import json
+
+    out: dict = {}
+    for key, rel in [
+        ("module1", "submission/module_1/metrics.json"),
+        ("module2", "submission/module_2/metrics.json"),
+        ("module3", "submission/module_3/metrics.json"),
+    ]:
+        p = ROOT_DIR / rel
+        if p.exists():
+            with open(p, encoding="utf-8") as f:
+                out[key] = json.load(f)
+        else:
+            out[key] = None
+    return out
+
+
 class SearchRequest(BaseModel):
     recording_id: str
     frame_index: int

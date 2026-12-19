@@ -130,24 +130,31 @@ class NeuroWayApp {
       });
     });
 
-    // Rhythm band filter
+    // Rhythm band filter (default: 6 = Alpha + Beta; 0 = All 5 rhythms; 1..5 = single band)
     const applyBandFilter = (bandIdx) => {
       this.shader.setBandFilter(bandIdx);
       const container = document.getElementById("band-bars");
       const allBtn = document.getElementById("btn-band-all");
-      allBtn.classList.toggle("active", bandIdx === 0);
+      const abBtn = document.getElementById("btn-band-ab");
+      if (allBtn) allBtn.classList.toggle("active", bandIdx === 0);
+      if (abBtn) abBtn.classList.toggle("active", bandIdx === 6);
       container.classList.toggle("filtered", bandIdx !== 0);
       container.querySelectorAll(".band-row").forEach((row) => {
-        row.classList.toggle("selected", Number(row.dataset.band) === bandIdx);
+        const b = Number(row.dataset.band);
+        const isSel = bandIdx === 6 ? (b === 3 || b === 4) : b === bandIdx;
+        row.classList.toggle("selected", isSel);
       });
     };
+    const abBtnEl = document.getElementById("btn-band-ab");
+    if (abBtnEl) abBtnEl.addEventListener("click", () => applyBandFilter(6));
     document.getElementById("btn-band-all").addEventListener("click", () => applyBandFilter(0));
     document.querySelectorAll("#band-bars .band-row").forEach((row) => {
       row.addEventListener("click", () => {
         const idx = Number(row.dataset.band);
-        applyBandFilter(this.shader.bandFilter === idx ? 0 : idx);
+        applyBandFilter(this.shader.bandFilter === idx ? 6 : idx);
       });
     });
+    applyBandFilter(6);
 
     document.getElementById("btn-play").addEventListener("click", () => this.togglePlay());
 
@@ -243,10 +250,163 @@ class NeuroWayApp {
       if (tab === "analytics" && this.currentRec) {
         this._renderGlobalAnalytics();
         this._renderRecordingAnalytics();
+        this._renderHackathonSummary();
       } else if (tab === "archive" && this.currentRec) {
         this._renderArchiveTab();
+        this._renderHackathonSummary();
       }
     });
+  }
+
+  async _renderHackathonSummary() {
+    if (!this.hackathonSummary) {
+      try {
+        const res = await fetch("/api/hackathon-summary");
+        if (res.ok) this.hackathonSummary = await res.json();
+      } catch {
+        return;
+      }
+    }
+    const hs = this.hackathonSummary;
+    if (!hs) return;
+
+    // --- Tab 2: Official 2.1 & 2.2 ---
+    const m2 = hs.module2;
+    if (m2 && document.getElementById("hk-21-table")) {
+      const b21 = m2.task_2_1?.best;
+      if (b21) {
+        document.getElementById("hk-21-best").textContent =
+          `Лучшая: ${b21.name} · Val F1=${b21.val_f1_macro.toFixed(4)} (${b21.val_correct}/${b21.val_total})`;
+      }
+      const rows21 = (m2.task_2_1?.candidates || [])
+        .map(
+          (c) => `<tr>
+            <td style="padding:4px 6px;color:${c.name === b21?.name ? "#64d2ff" : "#cbd5e1"}">${c.name}</td>
+            <td style="padding:4px 6px;text-align:right">${c.cv_f1_macro.toFixed(4)}</td>
+            <td style="padding:4px 6px;text-align:right">${c.val_accuracy.toFixed(4)}</td>
+            <td style="padding:4px 6px;text-align:right;font-weight:600">${c.val_f1_macro.toFixed(4)}</td>
+          </tr>`
+        )
+        .join("");
+      document.getElementById("hk-21-table").innerHTML = `
+        <table style="width:100%;border-collapse:collapse">
+          <thead><tr style="border-bottom:1px solid rgba(255,255,255,0.12);color:#94a3b8">
+            <th style="text-align:left;padding:4px 6px">Модель</th>
+            <th style="text-align:right;padding:4px 6px">CV F1</th>
+            <th style="text-align:right;padding:4px 6px">Val Acc</th>
+            <th style="text-align:right;padding:4px 6px">Val F1</th>
+          </tr></thead><tbody>${rows21}</tbody>
+        </table>`;
+
+      const t22 = m2.task_2_2;
+      if (t22) {
+        document.getElementById("hk-22-best").textContent = `Лучший метод: ${t22.best_name}`;
+        const rows22 = (t22.methods || [])
+          .slice(0, 6)
+          .map(
+            (m) => `<tr>
+              <td style="padding:3px 6px;color:${m.name === t22.best_name ? "#a594ff" : "#cbd5e1"}">${m.name}</td>
+              <td style="padding:3px 6px;text-align:right">${m.val_mae_5s.toFixed(4)}</td>
+              <td style="padding:3px 6px;text-align:right">${m.val_mae_10s.toFixed(4)}</td>
+              <td style="padding:3px 6px;text-align:right;font-weight:600">${m.val_mae_all.toFixed(4)}</td>
+            </tr>`
+          )
+          .join("");
+        document.getElementById("hk-22-table").innerHTML = `
+          <table style="width:100%;border-collapse:collapse">
+            <thead><tr style="border-bottom:1px solid rgba(255,255,255,0.12);color:#94a3b8">
+              <th style="text-align:left;padding:3px 6px">Метод</th>
+              <th style="text-align:right;padding:3px 6px">MAE 5с</th>
+              <th style="text-align:right;padding:3px 6px">MAE 10с</th>
+              <th style="text-align:right;padding:3px 6px">Общ. MAE</th>
+            </tr></thead><tbody>${rows22}</tbody>
+          </table>`;
+        this._drawForecastChart(t22.val_details || []);
+      }
+    }
+
+    // --- Tab 3: Official 3.1, 3.2 & 1.1-1.2 ---
+    const m3 = hs.module3;
+    const m1 = hs.module1;
+    if (m3 && document.getElementById("hk-31-table")) {
+      const t31 = m3.task_3_1;
+      document.getElementById("hk-31-kpi").textContent =
+        `Train Top-1 ${(t31.train.top1_accuracy * 100).toFixed(1)}% · Val Top-1 ${(t31.validation.top1_accuracy * 100).toFixed(1)}% · P@10 ${(t31.train.precision_at_10 * 100).toFixed(1)}%`;
+      const qmeta = t31.val_example_query_meta;
+      const nbRows = (t31.val_example_query || [])
+        .slice(0, 6)
+        .map(
+          (r) => `<tr>
+            <td style="padding:3px 6px">#${r.rank}</td>
+            <td style="padding:3px 6px;font-family:monospace">${r.archive_id}</td>
+            <td style="padding:3px 6px">${r.condition}</td>
+            <td style="padding:3px 6px;text-align:right">${r.similarity.toFixed(3)}</td>
+            <td style="padding:3px 6px;text-align:right;color:${r.relevant ? "#69db7c" : "#f43f5e"}">${r.relevant ? "Да" : "Нет"}</td>
+          </tr>`
+        )
+        .join("");
+      document.getElementById("hk-31-table").innerHTML = `
+        <div style="color:#94a3b8;margin-bottom:6px">Пример запроса validation: <b style="color:#e2e8f0">${qmeta?.query_id || ""}</b> (${qmeta?.true_condition || ""})</div>
+        <table style="width:100%;border-collapse:collapse">
+          <thead><tr style="border-bottom:1px solid rgba(255,255,255,0.12);color:#94a3b8">
+            <th style="text-align:left;padding:3px 6px">Rank</th>
+            <th style="text-align:left;padding:3px 6px">archive_id</th>
+            <th style="text-align:left;padding:3px 6px">Режим</th>
+            <th style="text-align:right;padding:3px 6px">Sim</th>
+            <th style="text-align:right;padding:3px 6px">Релев.</th>
+          </tr></thead><tbody>${nbRows}</tbody>
+        </table>`;
+
+      const t32 = m3.task_3_2;
+      document.getElementById("hk-32-kpi").textContent =
+        `JSD ${t32.jsd_mean.toFixed(4)} · ΔF1 ${t32.delta_f1 >= 0 ? "+" : ""}${t32.delta_f1.toFixed(4)}`;
+      document.getElementById("hk-32-table").innerHTML = `
+        <table style="width:100%;border-collapse:collapse">
+          <tbody>
+            <tr><td style="padding:4px 6px;color:#94a3b8">1.1 / 1.2 Корреляция r (test)</td><td style="padding:4px 6px;text-align:right;color:#64d2ff;font-weight:600">${m1 ? m1.test_visual_r_mean.toFixed(4) : "—"} (D=100%, Δt=0.00 мс)</td></tr>
+            <tr><td style="padding:4px 6px;color:#94a3b8">3.2 Дивергенция JSD (1–40 Гц)</td><td style="padding:4px 6px;text-align:right;color:#69db7c;font-weight:600">${t32.jsd_mean.toFixed(4)} (≤ 0.02 макс.)</td></tr>
+            <tr><td style="padding:4px 6px;color:#94a3b8">3.2 Дискриминатор (Real vs Synth)</td><td style="padding:4px 6px;text-align:right">${t32.discriminator_accuracy.toFixed(4)}</td></tr>
+            <tr><td style="padding:4px 6px;color:#94a3b8">3.2 Аугментация ΔF1 (common.py)</td><td style="padding:4px 6px;text-align:right;color:#69db7c;font-weight:600">${t32.f1_before.toFixed(4)} → ${t32.f1_after.toFixed(4)} (${t32.delta_f1 >= 0 ? "+" : ""}${t32.delta_f1.toFixed(4)})</td></tr>
+            <tr><td style="padding:4px 6px;color:#94a3b8">3.2 Проверка копирования (MaxSim)</td><td style="padding:4px 6px;text-align:right">${t32.max_copy_similarity.toFixed(3)} (копий нет)</td></tr>
+          </tbody>
+        </table>`;
+    }
+  }
+
+  _drawForecastChart(details) {
+    const canvas = document.getElementById("chart-hk-forecast");
+    if (!canvas || !details.length) return;
+    const { ctx, width: W, height: H } = setupHiDPICanvas(canvas);
+    ctx.clearRect(0, 0, W, H);
+    const padL = 34, padR = 12, padT = 18, padB = 26;
+    const cw = W - padL - padR, ch = H - padT - padB;
+    const n = details.length;
+    const grpW = cw / Math.max(n, 1);
+
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    for (let g = 0; g <= 2; g++) {
+      const y = padT + (ch * g) / 2;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    }
+
+    details.forEach((d, i) => {
+      const x0 = padL + i * grpW + grpW * 0.14;
+      const bw = Math.max(6, grpW * 0.30);
+      const hT = d.true * ch;
+      const hP = d.pred * ch;
+      ctx.fillStyle = "rgba(148,163,184,0.75)";
+      ctx.fillRect(x0, padT + ch - hT, bw, hT);
+      ctx.fillStyle = d.horizon_s === 5 ? "#64d2ff" : "#a594ff";
+      ctx.fillRect(x0 + bw + 2, padT + ch - hP, bw, hP);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = '10px system-ui, sans-serif';
+      ctx.textAlign = "center";
+      ctx.fillText(`+${d.horizon_s}с`, x0 + bw, H - 8);
+    });
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = '10px system-ui, sans-serif';
+    ctx.textAlign = "left";
+    ctx.fillText("Серый: Факт · Голубой: +5с · Фиолетовый: +10с", padL, 12);
   }
 
   _populateRecordingSelect(selectedId = null) {

@@ -74,9 +74,14 @@ void main() {
     bandPower = u_alpha * 2.1; waveFreq = 5.0; waveSpeed = 1.95; spatialMask = 0.06 + 0.94 * occW; bandBreath = 1.5;
   } else if (u_bandFilter < 4.5) {
     bandPower = u_beta * 2.2; waveFreq = 9.5; waveSpeed = 4.2; spatialMask = 0.06 + 0.94 * frontW; bandBreath = 0.6;
-  } else {
+  } else if (u_bandFilter < 5.5) {
     bandPower = u_gamma * 3.0 + u_attention * 0.6; waveFreq = 16.0; waveSpeed = 6.5;
     spatialMask = 0.05 + 0.95 * smoothstep(0.55, 0.95, a_gyrus); bandBreath = 0.4;
+  } else {
+    // 6 = ALPHA + BETA (default hackathon focus: occipital alpha + frontal beta)
+    bandPower = occW * u_alpha * 1.45 + frontW * u_beta * 1.45;
+    waveFreq = 6.2; waveSpeed = 2.1 + u_beta * 2.2;
+    spatialMask = 0.08 + 0.92 * max(occW, frontW); bandBreath = 1.25;
   }
 
   float wave = sin(a_pos.z * waveFreq - u_betaPhase * (waveSpeed * 0.45) + a_pos.y * 2.4 + a_rand.x * 0.35);
@@ -342,7 +347,7 @@ export class NeuroShaderEngine {
     if (!this.gl) throw new Error("WebGL not supported");
 
     this.mode = 0; // 0: Мозг, 1: Аврора · Тороид, 2: Волны
-    this.bandFilter = 0;
+    this.bandFilter = 6; // Default: Alpha + Beta (user can toggle "Все" for all 5 rhythms)
     this.startTime = performance.now();
     this.alphaPhase = 0.0;
     this.betaPhase = 0.0;

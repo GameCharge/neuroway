@@ -70,7 +70,10 @@
             <div class="band-section">
               <div class="band-header">
                 <span>Спектр ритмов</span>
-                <button id="btn-band-all" class="band-reset-btn active" data-band="0">Все</button>
+                <div style="display:flex;gap:6px">
+                  <button id="btn-band-ab" class="band-reset-btn active" data-band="6" title="Только Alpha + Beta">α + β</button>
+                  <button id="btn-band-all" class="band-reset-btn" data-band="0" title="Все 5 ритмов">Все</button>
+                </div>
               </div>
               <div id="band-bars" class="band-bars">
                 <div class="band-row" data-band="1" title="Изолировать Delta (0.5–4 Гц)">
@@ -194,6 +197,25 @@
             <div id="cm-container"></div>
           </div>
         </div>
+
+        <div class="two-col" style="margin-top:16px">
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">Хакатон 2.1 · Сравнение моделей (validation)</div>
+              <div id="hk-21-best" class="panel-note" style="color:#64d2ff">—</div>
+            </div>
+            <div id="hk-21-table" style="font-size:12px;overflow-x:auto"></div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">Хакатон 2.2 · Прогноз индекса (+5 с и +10 с)</div>
+              <div id="hk-22-best" class="panel-note" style="color:#a594ff">—</div>
+            </div>
+            <div id="hk-22-table" style="font-size:12px;overflow-x:auto;margin-bottom:8px"></div>
+            <canvas id="chart-hk-forecast" class="chart-canvas" width="560" height="170"></canvas>
+          </div>
+        </div>
       </section>
 
       <!-- ── VIEW 3: MODULE 3 (NEURO-ARCHIVE, IDENTITY & SYNTHETIC DREAMS) ─ -->
@@ -262,6 +284,24 @@
             </div>
             <div class="panel-title">Реальная ЭЭГ vs Синтетический сон (PSD)</div>
             <canvas id="chart-dream-psd" class="chart-canvas" width="420" height="200"></canvas>
+          </div>
+        </div>
+
+        <div class="two-col" style="margin-top:16px">
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">Хакатон 3.1 · Нейростиль (archive.csv)</div>
+              <div id="hk-31-kpi" class="panel-note" style="color:#69db7c">—</div>
+            </div>
+            <div id="hk-31-table" style="font-size:12px;overflow-x:auto"></div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">Хакатон 3.2 и 1.1–1.2 · Официальная валидация</div>
+              <div id="hk-32-kpi" class="panel-note" style="color:#a594ff">—</div>
+            </div>
+            <div id="hk-32-table" style="font-size:12px;overflow-x:auto"></div>
           </div>
         </div>
       </section>
