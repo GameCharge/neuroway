@@ -21,7 +21,7 @@ import imageio_ffmpeg
 import numpy as np
 from scipy.signal import welch
 
-from config import MOD1_DIR, OUT_FIGURES, OUT_MOD1
+from config import MOD1_DIR, OUT_FIGURES, OUT_MOD1, WORKSPACE_ROOT
 
 
 FS_EEG = 125
@@ -122,16 +122,35 @@ def map_bands_to_params(
     }
 
 
+def _load_brain_mesh() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Load real FreeSurfer fsaverage5 65,000-point cortical mesh from frontend/brain_mesh.bin."""
+    mesh_path = WORKSPACE_ROOT / "frontend" / "brain_mesh.bin"
+    arr = np.fromfile(mesh_path, dtype=np.float32).reshape(-1, 8)
+    pos = arr[:, 0:3].copy()
+    nrm = arr[:, 3:6].copy()
+    gyrus = arr[:, 6].copy()
+    region = arr[:, 7].copy()
+    return pos, nrm, gyrus, region
+
+
 def render_visual_frames(
     width_px: np.ndarray, contrast: np.ndarray, out_mp4: Path
 ) -> dict[str, float]:
     """
-    Render 750 frames (768x432, 25 fps, H.264) of NeuroWay generative neural flow.
-    - width_px directly controls the vertical wave envelope/thickness in pixels.
-    - contrast directly controls the luminous line brightness & core contrast.
+    Render 750 frames (768x432, 25 fps, H.264) of the real 3D FreeSurfer fsaverage5
+    human cerebral cortex (65,000 particles from frontend/brain_mesh.bin) in pure NumPy:
+    - width_px (Alpha [8-13 Hz]) directly drives 3D cortical breathing scale, occipital cyan
+      luminance, and the surrounding neural wave aura.
+    - contrast (Beta [13-30 Hz]) directly drives gyral contrast, specular rim-lighting, and
+      frontal violet/white activation.
     - White sync square at x=718..742, y=20..44 on frames 100, 375, 650.
-    Returns pixel-measured correlation verification metrics.
+    100% offline reproducible without browser/WebGL.
     """
+    pos0, nrm0, gyrus, region = _load_brain_mesh()
+    # Precompute posterior (occipital/alpha) and anterior (frontal/beta) regional weights
+    occ_w = np.clip(1.0 - region * 1.45, 0.0, 1.0)
+    fro_w = np.clip((region - 0.35) * 1.55, 0.0, 1.0)
+
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
     cmd = [
         ffmpeg_exe,
@@ -160,23 +179,20 @@ def render_visual_frames(
         str(out_mp4),
     ]
 
-    x_coords = np.linspace(0.0, 1.0, WIDTH, dtype=np.float32)
-    y_coords = np.arange(HEIGHT, dtype=np.float32)[:, None]
-    cy = HEIGHT * 0.52
+    # Precompute dark museum-grade background (#04060a with subtle deep indigo radial glow)
+    yy, xx = np.mgrid[0:HEIGHT, 0:WIDTH].astype(np.float32)
+    gx = (xx - WIDTH * 0.5) / (WIDTH * 0.42)
+    gy = (yy - HEIGHT * 0.5) / (HEIGHT * 0.48)
+    rad = np.exp(-(gx * gx + gy * gy) * 1.6)
+    bg_base = np.zeros((HEIGHT, WIDTH, 3), dtype=np.float32)
+    bg_base[:, :, 0] = 4.0 + rad * 7.0
+    bg_base[:, :, 1] = 6.0 + rad * 13.0
+    bg_base[:, :, 2] = 11.0 + rad * 28.0
 
-    # Precompute subtle dark background gradient (keeping top-right sync zone dark)
-    bg_r = np.full((HEIGHT, WIDTH), 5.0, dtype=np.float32)
-    bg_g = np.full((HEIGHT, WIDTH), 8.0, dtype=np.float32)
-    bg_b = np.full((HEIGHT, WIDTH), 15.0, dtype=np.float32)
-    # Soft radial glow in center
-    gx = (np.arange(WIDTH, dtype=np.float32)[None, :] - WIDTH * 0.5) / (WIDTH * 0.55)
-    gy = (y_coords - cy) / (HEIGHT * 0.55)
-    rad = np.exp(-(gx * gx + gy * gy) * 1.4)
-    bg_r += rad * 6.0
-    bg_g += rad * 12.0
-    bg_b += rad * 26.0
+    # Light direction (key light upper-front-left + cool rim)
+    L_dir = np.array([-0.38, 0.55, 0.74], dtype=np.float32)
+    L_dir /= np.linalg.norm(L_dir)
 
-    # Pixel verification buffers
     meas_width = np.zeros(N_FRAMES, dtype=np.float64)
     meas_bright = np.zeros(N_FRAMES, dtype=np.float64)
     sync_box_vals = []
@@ -184,48 +200,106 @@ def render_visual_frames(
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
     assert proc.stdin is not None
 
+    cx_screen = WIDTH * 0.50
+    cy_screen = HEIGHT * 0.50
+    cam_dist = 3.15
+    focal = 460.0
+
+    w_min, w_max = float(width_px.min()), float(width_px.max())
+    c_min, c_max = float(contrast.min()), float(contrast.max())
+
     for fi in range(N_FRAMES):
         t = fi / FPS
         w_val = float(width_px[fi])
         c_val = float(contrast[fi])
+        a_n = (w_val - w_min) / max(w_max - w_min, 1e-6)
+        b_n = (c_val - c_min) / max(c_max - c_min, 1e-6)
 
-        # Multi-layered neural ribbon whose vertical span scales linearly with w_val
-        env = np.maximum(np.sin(np.pi * x_coords), 0.0) ** 0.85
-        wave1 = np.sin(2.0 * np.pi * (2.2 * x_coords - 0.35 * t)) * w_val * 0.55 * env
-        wave2 = np.sin(2.0 * np.pi * (4.1 * x_coords + 0.52 * t)) * w_val * 0.25 * env
-        y_center = cy + wave1 + wave2
+        # Smooth 360-deg cinematic orbit over 30 s
+        yaw = 0.40 + 2.0 * np.pi * (t / DURATION_S)
+        pitch = 0.22 + 0.08 * np.sin(2.0 * np.pi * t / 15.0)
+        cy_a, sy_a = np.float32(np.cos(yaw)), np.float32(np.sin(yaw))
+        cp_a, sp_a = np.float32(np.cos(pitch)), np.float32(np.sin(pitch))
 
-        # Ribbon half-thickness proportional to width_px
-        sigma = max(4.0, w_val * 0.28)
-        dist = np.abs(y_coords - y_center[None, :])
+        # Alpha drives cortical breathing scale + gentle traveling cortical wave
+        scale = np.float32(0.84 + 0.30 * a_n)
+        wave_disp = np.float32(0.018 * (0.3 + a_n)) * np.sin(pos0[:, 2] * 4.5 - np.float32(t * 2.4))
+        px = pos0[:, 0] * scale + nrm0[:, 0] * wave_disp
+        py = pos0[:, 1] * scale + nrm0[:, 1] * wave_disp
+        pz = pos0[:, 2] * scale + nrm0[:, 2] * wave_disp
 
-        # Core bright filament + soft aura
-        core = np.exp(-0.5 * (dist / (sigma * 0.24)) ** 2)
-        aura = np.exp(-0.5 * (dist / sigma) ** 2)
+        # Rotate Y (yaw) then X (pitch)
+        x1 = px * cy_a + pz * sy_a
+        z1 = -px * sy_a + pz * cy_a
+        y2 = py * cp_a - z1 * sp_a
+        z2 = py * sp_a + z1 * cp_a
 
-        # Secondary harmonic filament (alpha-width separation)
-        y_sub = cy - wave1 * 0.65 + wave2 * 0.5
-        dist_sub = np.abs(y_coords - y_sub[None, :])
-        sub_glow = np.exp(-0.5 * (dist_sub / (sigma * 0.55)) ** 2)
+        nx1 = nrm0[:, 0] * cy_a + nrm0[:, 2] * sy_a
+        nz1 = -nrm0[:, 0] * sy_a + nrm0[:, 2] * cy_a
+        ny2 = nrm0[:, 1] * cp_a - nz1 * sp_a
+        nz2 = nrm0[:, 1] * sp_a + nz1 * cp_a
 
-        # Color palette: NeuroWay cyan (#64d2ff) + violet (#a594ff), modulated by contrast
-        lum = c_val
-        r = bg_r + lum * (115.0 * core + 72.0 * aura + 95.0 * sub_glow)
-        g = bg_g + lum * (218.0 * core + 140.0 * aura + 88.0 * sub_glow)
-        b = bg_b + lum * (255.0 * core + 210.0 * aura + 215.0 * sub_glow)
+        # Keep front-facing hemisphere (occludes back points cleanly, sharp gyri!)
+        front = nz2 > -0.12
+        x_f = x1[front]; y_f = y2[front]; z_f = z2[front]
+        nx_f = nx1[front]; ny_f = ny2[front]; nz_f = nz2[front]
+        gyr_f = gyrus[front]; occ_f = occ_w[front]; fro_f = fro_w[front]
 
-        frame = np.stack([r, g, b], axis=-1)
-        frame = np.clip(frame, 0, 255).astype(np.uint8)
+        # Back-to-front painter's sort so front gyri cleanly occlude deeper sulci
+        order = np.argsort(z_f)
+        x_f = x_f[order]; y_f = y_f[order]; z_f = z_f[order]
+        nx_f = nx_f[order]; ny_f = ny_f[order]; nz_f = nz_f[order]
+        gyr_f = gyr_f[order]; occ_f = occ_f[order]; fro_f = fro_f[order]
 
-        # Keep sync region strictly dark except on exact sync frames
-        frame[16:48, 714:746, :] = (5, 8, 15)
+        # Perspective projection
+        inv_d = focal / (cam_dist - z_f)
+        u = np.rint(cx_screen + x_f * inv_d).astype(np.int32)
+        v = np.rint(cy_screen - y_f * inv_d).astype(np.int32)
+        inb = (u >= 1) & (u < WIDTH - 1) & (v >= 1) & (v < HEIGHT - 1)
+        u = u[inb]; v = v[inb]
+        nx_f = nx_f[inb]; ny_f = ny_f[inb]; nz_f = nz_f[inb]
+        gyr_f = gyr_f[inb]; occ_f = occ_f[inb]; fro_f = fro_f[inb]
+        z_f = z_f[inb]
+
+        # Museum-grade cortical shading: gyral relief + diffuse + Fresnel rim
+        ndotl = np.clip(nx_f * L_dir[0] + ny_f * L_dir[1] + nz_f * L_dir[2], 0.0, 1.0)
+        rim = np.power(np.clip(1.0 - np.abs(nz_f), 0.0, 1.0), 2.2)
+        depth_fade = np.clip((z_f + 1.2) / 2.4, 0.25, 1.0)
+        relief = (0.28 + 0.72 * gyr_f) * (0.35 + 0.65 * ndotl) * depth_fade
+
+        # Beta controls overall luminance & sharp contrast; Alpha boosts occipital cyan glow
+        lum = np.float32(0.32 + 0.88 * b_n)
+        a_boost = np.float32(0.35 + 0.75 * a_n) * occ_f
+        b_boost = np.float32(0.25 + 0.85 * b_n) * fro_f
+
+        # NeuroWay palette: cyan (#64d2ff) + violet (#a594ff) + crisp pearl highlights
+        r_c = lum * (relief * (62.0 + 105.0 * b_boost + 40.0 * a_boost) + rim * (95.0 + 80.0 * b_n))
+        g_c = lum * (relief * (145.0 + 85.0 * a_boost + 35.0 * b_boost) + rim * (185.0 + 55.0 * a_n))
+        b_c = lum * (relief * (215.0 + 45.0 * a_boost + 55.0 * b_boost) + rim * 245.0)
+
+        # Start from dark background with subtle radial aura scaled by Alpha
+        frame_f = bg_base.copy()
+        frame_f[:, :, 1] += rad * np.float32(12.0 * a_n)
+        frame_f[:, :, 2] += rad * np.float32(28.0 * a_n)
+
+        # Paint 2x2 cortical particles back-to-front (crisp, non-muddy occlusion)
+        rgb = np.stack([r_c, g_c, b_c], axis=-1)
+        frame_f[v, u] = rgb
+        frame_f[v, u + 1] = rgb * 0.78 + frame_f[v, u + 1] * 0.22
+        frame_f[v + 1, u] = rgb * 0.78 + frame_f[v + 1, u] * 0.22
+
+        frame = np.clip(frame_f, 0, 255).astype(np.uint8)
+
+        # Keep sync region strictly dark except on exact sync frames (100, 375, 650)
+        frame[16:48, 714:746, :] = (4, 6, 11)
         if fi in SYNC_FRAMES:
             frame[20:45, 718:743, :] = 255
 
-        # Measure actual pixel dynamics (excluding sync box)
+        # Measure real pixel dynamics (projected brain width & mean brightness)
         gray = frame[:, :700, :].mean(axis=-1)
-        meas_bright[fi] = float(gray.max())
-        meas_width[fi] = float((gray > 28.0).sum(axis=0).mean())
+        lit = gray > 26.0
+        meas_width[fi] = float(lit.sum())
+        meas_bright[fi] = float(gray[lit].mean()) if np.any(lit) else 0.0
         sync_box_vals.append(float(frame[20:45, 718:743, :].mean()))
 
         proc.stdin.write(frame.tobytes())
