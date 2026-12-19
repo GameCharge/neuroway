@@ -19,8 +19,8 @@ export function buildNeuroPassportSVG(recData) {
   const conf = Math.round((idInfo.confidence || 0.9) * 100);
   const isSynth = !!recData.is_synthetic;
 
-  const stateMap = { relax: "Релакс", focus: "Фокус", load: "Нагрузка" };
-  const domState = stateMap[s.dominant_state] || "Релакс";
+  const stateMap = { rest: "Покой", relax: "Покой", focus: "Фокус", movie: "Просмотр", load: "Нагрузка" };
+  const domState = stateMap[s.dominant_state] || "Покой";
 
   // Delicate multi-layered harmonic wave signature (unique to subject IAF & rhythms)
   const cx = 300;

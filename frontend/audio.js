@@ -249,7 +249,8 @@ export class NeuroAudioEngine {
     this.brain.theta = b.theta || 0.2;
     this.brain.attention = frame.attention ?? 0.5;
     this.brain.load = frame.cognitive_load ?? 0.4;
-    this.brain.state = PROGRESSIONS[frame.state] ? frame.state : "relax";
+    const stAlias = { rest: "relax", movie: "load" }[frame.state] || frame.state;
+    this.brain.state = PROGRESSIONS[stAlias] ? stAlias : "relax";
 
     if (this.ctx && this.isRunning) {
       const now = this.ctx.currentTime;

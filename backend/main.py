@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .data_loader import EEGRecording, build_demo_archive, load_uploaded_eeg
+from .data_loader import EEGRecording, build_demo_archive, load_hackathon_dataset, load_uploaded_eeg
 from .dsp import extract_window_features, slice_eeg_windows
 from .ml_models import NeuroAnalyticsEngine
 from .neuro_archive import NeuroArchiveEngine
@@ -42,7 +42,63 @@ class AppState:
         self.feature_names: list[str] = []
 
     def initialize(self) -> None:
-        """Load demo archive, extract biophysical features, and train Module 2 & 3 models."""
+        """Load real hackathon dataset (or fallback demo archive), extract features, and train Module 2 & 3."""
+        hack = load_hackathon_dataset()
+        if hack is not None and hack["recordings"] and hack["states_windows"] and hack["archive_windows"]:
+            for r in hack["recordings"]:
+                self.recordings[r.recording_id] = r
+
+            # Module 2: train on real labeled 2s windows from states.csv (rest / focus / movie)
+            X_m2, y_st_m2, y_att_m2, y_ld_m2, g_m2 = [], [], [], [], []
+            for item in hack["states_windows"]:
+                feat = extract_window_features(item["data"], fs=item["fs"])
+                if not self.feature_names:
+                    self.feature_names = feat["feature_names"]
+                X_m2.append(feat["feature_vector"])
+                y_st_m2.append(item["state"])
+                y_att_m2.append(float(feat["heuristic_attention"]))
+                y_ld_m2.append(float(feat["heuristic_load"]))
+                g_m2.append(item["group"])
+
+            self.ml_engine.fit(
+                X=np.vstack(X_m2),
+                y_state=np.array(y_st_m2),
+                y_att=np.array(y_att_m2),
+                y_load=np.array(y_ld_m2),
+                groups=np.array(g_m2),
+                feature_names=self.feature_names,
+            )
+
+            # Module 3: fit NeuroArchive on real labeled windows from archive.csv (15 subjects)
+            X_m3 = []
+            archive_meta = []
+            for idx, item in enumerate(hack["archive_windows"]):
+                feat = extract_window_features(item["data"], fs=item["fs"])
+                X_m3.append(feat["feature_vector"])
+                st_label = "rest" if item["condition"] == "eyesclosed" else "focus"
+                archive_meta.append(
+                    {
+                        "recording_id": f"{item['subject_id']}_{item['role']}",
+                        "title": f"{item['subject_id']} ({item['role']} · {item['condition']})",
+                        "subject_id": item["subject_id"],
+                        "t": float((idx % 10) * 2.0),
+                        "true_state": st_label,
+                        "state": st_label,
+                        "iaf": feat["iaf"],
+                        "slope": feat["slope"],
+                        "connectivity": feat["connectivity"],
+                        "bands": feat["bands"],
+                        "psd_log": feat["psd_log"],
+                    }
+                )
+            self.archive_engine.fit(
+                X=np.vstack(X_m3),
+                window_meta=archive_meta,
+                feature_names=self.feature_names,
+            )
+            return
+
+        # Fallback: built-in demo archive
         recs = build_demo_archive()
         for r in recs:
             self.recordings[r.recording_id] = r
@@ -269,7 +325,7 @@ def search_archive(req: SearchRequest) -> dict:
 
 
 class DreamRequest(BaseModel):
-    trajectory: list[str] = ["relax", "focus", "load", "relax"]
+    trajectory: list[str] = ["rest", "focus", "movie", "rest"]
     duration_sec: float = 24.0
     creativity: float = 0.35
     subject_style: Optional[str] = None

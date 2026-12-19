@@ -1,0 +1,81 @@
+{
+  "train_norm": {
+    "a_lo": 12.06498057432535,
+    "a_hi": 442.2050711479877,
+    "b_lo": 22.12370663991765,
+    "b_hi": 79.79926442015154
+  },
+  "records": {
+    "304d4d18aa91": {
+      "split": "validation",
+      "r_visual_alpha_width": 0.9975136191959227,
+      "r_visual_beta_contrast": 0.9959777805526144,
+      "r_visual_mean": 0.9967456998742685,
+      "r_audio_alpha_chord": 0.997513619195923,
+      "r_audio_beta_brightness": 0.9959777805526151,
+      "r_audio_mean": 0.996745699874269,
+      "visual_check": {
+        "pixel_r_width": 0.9915135820430635,
+        "pixel_r_contrast": 0.9507172493004425,
+        "sync_frames_detected": [
+          100,
+          375,
+          650
+        ]
+      },
+      "audio_check": {
+        "peak_amplitude": 0.577665946006021,
+        "max_sync_error_ms": 0.0
+      }
+    },
+    "84fe9b776dac": {
+      "split": "test",
+      "r_visual_alpha_width": 0.9995810686659068,
+      "r_visual_beta_contrast": 0.9975712800469949,
+      "r_visual_mean": 0.9985761743564509,
+      "r_audio_alpha_chord": 0.9995810686659055,
+      "r_audio_beta_brightness": 0.9975712800469961,
+      "r_audio_mean": 0.9985761743564507,
+      "visual_check": {
+        "pixel_r_width": 0.9975605216291094,
+        "pixel_r_contrast": 0.9432743417978277,
+        "sync_frames_detected": [
+          100,
+          375,
+          650
+        ]
+      },
+      "audio_check": {
+        "peak_amplitude": 0.5871428213691112,
+        "max_sync_error_ms": 0.0
+      }
+    },
+    "060536dba7c6": {
+      "split": "test",
+      "r_visual_alpha_width": 0.997083405714395,
+      "r_visual_beta_contrast": 0.9998589145874202,
+      "r_visual_mean": 0.9984711601509075,
+      "r_audio_alpha_chord": 0.9970834057143952,
+      "r_audio_beta_brightness": 0.9998589145874206,
+      "r_audio_mean": 0.998471160150908,
+      "visual_check": {
+        "pixel_r_width": 0.9932290785292485,
+        "pixel_r_contrast": 0.95185825054969,
+        "sync_frames_detected": [
+          100,
+          375,
+          650
+        ]
+      },
+      "audio_check": {
+        "peak_amplitude": 0.4813838242946571,
+        "max_sync_error_ms": 0.0
+      }
+    }
+  },
+  "test_visual_r_mean": 0.9985236672536792,
+  "test_visual_D": 1.0,
+  "test_audio_r_mean": 0.9985236672536794,
+  "test_audio_D": 1.0,
+  "test_max_sync_err_ms": 0.0
+}

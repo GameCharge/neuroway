@@ -1,0 +1,87 @@
+{
+  "task_3_1": {
+    "train": {
+      "top1_accuracy": 0.7083333333333334,
+      "precision_at_10": 0.8666666666666667,
+      "query_cond_accuracy": 0.9166666666666666
+    },
+    "validation": {
+      "top1_accuracy": 1.0,
+      "precision_at_10": 0.5666666666666668,
+      "query_cond_accuracy": 0.6666666666666666
+    },
+    "val_example_query": [
+      {
+        "query_id": "1b1e5a7a0254",
+        "rank": 1,
+        "archive_id": "9a75c11c01c0",
+        "similarity": 0.8260682667086787
+      },
+      {
+        "query_id": "1b1e5a7a0254",
+        "rank": 2,
+        "archive_id": "e459c35836c5",
+        "similarity": 0.8138513401689925
+      },
+      {
+        "query_id": "1b1e5a7a0254",
+        "rank": 3,
+        "archive_id": "320b7027052e",
+        "similarity": 0.8118286303612354
+      },
+      {
+        "query_id": "1b1e5a7a0254",
+        "rank": 4,
+        "archive_id": "0b55be1731fb",
+        "similarity": 0.7961993193091246
+      },
+      {
+        "query_id": "1b1e5a7a0254",
+        "rank": 5,
+        "archive_id": "77e15b5f4aae",
+        "similarity": 0.7903526676334803
+      },
+      {
+        "query_id": "1b1e5a7a0254",
+        "rank": 6,
+        "archive_id": "9ed1d602e68f",
+        "similarity": 0.7787091060895117
+      },
+      {
+        "query_id": "1b1e5a7a0254",
+        "rank": 7,
+        "archive_id": "31ae8be2f406",
+        "similarity": 0.7407815631971455
+      },
+      {
+        "query_id": "1b1e5a7a0254",
+        "rank": 8,
+        "archive_id": "2c40bdd8e884",
+        "similarity": 0.7369867477131711
+      },
+      {
+        "query_id": "1b1e5a7a0254",
+        "rank": 9,
+        "archive_id": "10d5f8b2ad37",
+        "similarity": 0.721336490420585
+      },
+      {
+        "query_id": "1b1e5a7a0254",
+        "rank": 10,
+        "archive_id": "644419d6c56f",
+        "similarity": 0.6079217107692738
+      }
+    ]
+  },
+  "task_3_2": {
+    "seed": 20261219,
+    "jsd_rest": 0.02047379244699377,
+    "jsd_focus": 0.0069460513994575885,
+    "jsd_mean": 0.01370992192322568,
+    "discriminator_accuracy": 0.7,
+    "f1_before": 0.38260432378079434,
+    "f1_after": 0.3968253968253968,
+    "delta_f1": 0.014221073044602461,
+    "max_copy_similarity": 0.4916510939321926
+  }
+}

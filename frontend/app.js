@@ -3,14 +3,18 @@ import { NeuroAudioEngine } from "/static/audio.js";
 import { buildNeuroPassportSVG } from "/static/passport.js";
 
 const STATE_LABELS = {
-  relax: "Релакс",
+  rest: "Покой",
+  relax: "Покой",
   focus: "Фокус",
+  movie: "Просмотр",
   load: "Нагрузка",
 };
 
 const STATE_COLORS = {
+  rest: "#64d2ff",
   relax: "#64d2ff",
   focus: "#f3f5f8",
+  movie: "#a594ff",
   load: "#a594ff",
 };
 
