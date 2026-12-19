@@ -80,6 +80,32 @@
         ]
       },
       {
+        "name": "Rich LDA (K=15)",
+        "cv_f1_macro": 0.38547008547008543,
+        "cv_accuracy": 0.3878787878787879,
+        "val_f1_macro": 0.4835164835164835,
+        "val_accuracy": 0.4888888888888889,
+        "val_correct": 22,
+        "val_total": 45,
+        "val_confusion_matrix": [
+          [
+            4,
+            3,
+            8
+          ],
+          [
+            2,
+            9,
+            4
+          ],
+          [
+            5,
+            1,
+            9
+          ]
+        ]
+      },
+      {
         "name": "Rich LDA (shrinkage)",
         "cv_f1_macro": 0.48399653714614344,
         "cv_accuracy": 0.47878787878787876,
@@ -185,49 +211,49 @@
       }
     ],
     "best": {
-      "name": "Rich LDA (shrinkage)",
-      "cv_f1_macro": 0.48399653714614344,
-      "cv_accuracy": 0.47878787878787876,
-      "val_f1_macro": 0.45296035788395717,
-      "val_accuracy": 0.4666666666666667,
-      "val_correct": 21,
+      "name": "Rich LDA (K=15)",
+      "cv_f1_macro": 0.38547008547008543,
+      "cv_accuracy": 0.3878787878787879,
+      "val_f1_macro": 0.4835164835164835,
+      "val_accuracy": 0.4888888888888889,
+      "val_correct": 22,
       "val_total": 45,
       "val_confusion_matrix": [
         [
           4,
-          6,
-          5
+          3,
+          8
         ],
         [
-          1,
-          10,
+          2,
+          9,
           4
         ],
         [
+          5,
           1,
-          7,
-          7
+          9
         ]
       ]
     },
     "ablation": {
       "without_occipital (O1,O2,Oz)": {
-        "val_f1_macro": 0.16666666666666666,
-        "val_accuracy": 0.3333333333333333
+        "val_f1_macro": 0.45007541478129715,
+        "val_accuracy": 0.4444444444444444
       },
       "without_frontal (Fz,F3,F4)": {
-        "val_f1_macro": 0.16666666666666666,
+        "val_f1_macro": 0.27966976264189886,
         "val_accuracy": 0.3333333333333333
       },
       "without_central_parietal (C3,C4,P3,P4)": {
-        "val_f1_macro": 0.16666666666666666,
-        "val_accuracy": 0.3333333333333333
+        "val_f1_macro": 0.30296296296296293,
+        "val_accuracy": 0.35555555555555557
       }
     },
     "test_class_counts": {
-      "focus": 28,
-      "movie": 18,
-      "rest": 14
+      "focus": 27,
+      "movie": 23,
+      "rest": 10
     }
   },
   "task_2_2": {

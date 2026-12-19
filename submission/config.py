@@ -9,7 +9,13 @@ WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
 SUBMISSION_ROOT = WORKSPACE_ROOT / "submission"
 
 DEFAULT_DATASET_ROOT = Path(r"C:\Users\Евгений\OneDrive\Рабочий стол\Слайдер NeuroArt")
-DATASET_ROOT = Path(os.environ.get("NEUROART_DATA_DIR", str(DEFAULT_DATASET_ROOT)))
+_LOCAL_DATA_ROOT = WORKSPACE_ROOT / "data"
+if os.environ.get("NEUROART_DATA_DIR"):
+    DATASET_ROOT = Path(os.environ["NEUROART_DATA_DIR"])
+elif (_LOCAL_DATA_ROOT / "NeuroArt_Module_1").exists():
+    DATASET_ROOT = _LOCAL_DATA_ROOT
+else:
+    DATASET_ROOT = DEFAULT_DATASET_ROOT
 
 MOD1_DIR = DATASET_ROOT / "NeuroArt_Module_1" / "01_Visual_Audio"
 MOD2_DIR = DATASET_ROOT / "NeuroArt_Module_2" / "02_Analytics"
