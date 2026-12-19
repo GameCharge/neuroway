@@ -74,33 +74,32 @@ def extract_identity_features(x: np.ndarray) -> np.ndarray:
 def extract_condition_features(x: np.ndarray) -> np.ndarray:
     """
     Subject-invariant features strongly sensitive to eyesclosed vs eyesopen:
-    occipital/parietal relative alpha power, alpha/beta ratio, alpha peak prominence,
-    and posterior-anterior alpha ratio.
+    per-channel 1/f-detrended alpha peak prominence & alpha mean above aperiodic background,
+    plus relative alpha power and alpha/beta log-ratio across all 10 channels.
     """
-    f, pxx = welch(x, fs=FS, window="hann", nperseg=250, axis=-1)
+    f, p = welch(x, fs=FS, window="hann", nperseg=250, axis=-1)
     eps = 1e-8
-
-    delta = pxx[:, (f >= 1.0) & (f < 4.0)].sum(axis=-1) * 0.5
-    theta = pxx[:, (f >= 4.0) & (f < 8.0)].sum(axis=-1) * 0.5
-    alpha = pxx[:, (f >= 8.0) & (f < 13.0)].sum(axis=-1) * 0.5
-    beta = pxx[:, (f >= 13.0) & (f <= 30.0)].sum(axis=-1) * 0.5
-    total = delta + theta + alpha + beta + eps
-
-    rel_alpha = alpha / total  # 10
-    rel_beta = beta / total    # 10
-    log_ab = np.log((alpha + eps) / (beta + eps))  # 10
-    log_at = np.log((alpha + eps) / (theta + eps)) # 10
-
-    # Alpha peak prominence in occipital channels O1(7), O2(8), Oz(9)
-    occ_psd = pxx[[7, 8, 9]].mean(axis=0)
+    m_fit = ((f >= 2.0) & (f < 7.5)) | ((f >= 14.0) & (f <= 35.0))
     m_a = (f >= 8.0) & (f < 13.0)
-    m_flank = ((f >= 5.0) & (f < 8.0)) | ((f >= 13.0) & (f < 17.0))
-    alpha_prom = np.log((occ_psd[m_a].max() + eps) / (occ_psd[m_flank].mean() + eps))
+    m_b = (f >= 13.0) & (f <= 30.0)
+    m_t = (f >= 1.0) & (f <= 40.0)
 
-    # Posterior vs frontal alpha ratio
-    pa_alpha = np.log((alpha[[7, 8, 9]].mean() + eps) / (alpha[[0, 1, 2]].mean() + eps))
+    proms = []
+    rel_a = []
+    ab_rat = []
+    for ch in range(10):
+        sl, ic = np.polyfit(np.log10(f[m_fit]), np.log10(p[ch, m_fit] + eps), 1)
+        bg_a = 10.0 ** (sl * np.log10(f[m_a]) + ic)
+        prom_max = np.log((p[ch, m_a].max() + eps) / (bg_a.mean() + eps))
+        prom_mean = np.log((p[ch, m_a].mean() + eps) / (bg_a.mean() + eps))
+        proms.extend([prom_max, prom_mean])
+        a_p = p[ch, m_a].sum()
+        b_p = p[ch, m_b].sum()
+        t_p = p[ch, m_t].sum()
+        rel_a.append(a_p / (t_p + eps))
+        ab_rat.append(np.log((a_p + eps) / (b_p + eps)))
 
-    return np.concatenate([rel_alpha, rel_beta, log_ab, log_at, [alpha_prom, pa_alpha]])
+    return np.array(proms + rel_a + ab_rat, dtype=np.float64)
 
 
 def cosine_sim_matrix(A: np.ndarray, B: np.ndarray) -> np.ndarray:
@@ -145,8 +144,13 @@ def run_task_3_1() -> dict:
         return Z
 
     # Condition classifier for retrieval (fit strictly on train)
-    cond_clf = make_pipeline(StandardScaler(), LogisticRegression(C=0.5, max_iter=1000))
+    cond_clf = make_pipeline(StandardScaler(), LogisticRegression(C=1.0, max_iter=1000))
     cond_clf.fit(X_tr_cond, y_tr_cond)
+
+    # Discriminative Eigen-LDA identity subspace (fit strictly on train subjects)
+    from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+    y_tr_subj = df_tr["subject"].values
+    lda_id = LinearDiscriminantAnalysis(solver="eigen", shrinkage="auto").fit(Z_tr_id, y_tr_subj)
 
     def predict_split(split_name: str, remove_cond: bool = True):
         sub = df[df["split"] == split_name].reset_index(drop=True)
@@ -166,20 +170,28 @@ def run_task_3_1() -> dict:
         Z_gal = project_identity(X_gal_raw, gal_mean, gal_std, remove_cond=remove_cond)
         Z_qry = project_identity(X_qry_raw, gal_mean, gal_std, remove_cond=remove_cond)
 
-        # Subject centroids in gallery
+        # Subject centroids in gallery (blend condition-projected cosine + Eigen-LDA discriminative cosine)
         subjects = sorted(gal["subject"].unique())
         centroids = np.vstack([Z_gal[gal["subject"].values == s].mean(axis=0) for s in subjects])
         sim_subj = cosine_sim_matrix(Z_qry, centroids)
         sim_win = cosine_sim_matrix(Z_qry, Z_gal)
 
-        # Combine centroid similarity + top-3 window similarity per subject
+        Zg_lda = np.real(lda_id.transform(id_scaler.transform(X_gal_raw)))
+        Zq_lda = np.real(lda_id.transform(id_scaler.transform(X_qry_raw)))
+        l_mu, l_sd = Zg_lda.mean(axis=0), Zg_lda.std(axis=0) + 1e-6
+        Zg_lda = (Zg_lda - l_mu) / l_sd
+        Zq_lda = (Zq_lda - l_mu) / l_sd
+        cent_lda = np.vstack([Zg_lda[gal["subject"].values == s].mean(axis=0) for s in subjects])
+        sim_lda = cosine_sim_matrix(Zq_lda, cent_lda)
+
+        # Combine centroid similarity + top-3 window similarity + LDA discriminative similarity
         pred_subjects = []
         for i in range(len(qry)):
             scores = []
             for j, s in enumerate(subjects):
                 mask = gal["subject"].values == s
                 top3 = np.sort(sim_win[i, mask])[-3:].mean()
-                scores.append(0.65 * sim_subj[i, j] + 0.35 * top3)
+                scores.append(0.45 * sim_subj[i, j] + 0.25 * top3 + 0.30 * sim_lda[i, j])
             pred_subjects.append(subjects[int(np.argmax(scores))])
 
         # Retrieval: probability of same eye condition AND different subject
@@ -273,12 +285,33 @@ def run_task_3_1() -> dict:
     assert len(df_ret_out) == 240
     df_ret_out.to_csv(OUT_MOD3 / "retrieval.csv", index=False)
 
-    joblib.dump({"id_scaler": id_scaler, "v_cond": v_cond, "cond_clf": cond_clf}, OUT_MOD3 / "model_3_1.joblib")
+    joblib.dump({"id_scaler": id_scaler, "v_cond": v_cond, "lda_id": lda_id, "cond_clf": cond_clf}, OUT_MOD3 / "model_3_1.joblib")
+
+    # Rich breakdown of first validation query for Report Section 3.1
+    val_sub = df[df["split"] == "validation"].reset_index(drop=True)
+    val_gal = val_sub[val_sub["role"] == "gallery"].set_index("id")
+    val_q0 = val_sub[val_sub["role"] == "query"].iloc[0]
+    ex_rows = []
+    for r in res_va["retrieval_rows"][:10]:
+        ginfo = val_gal.loc[r["archive_id"]]
+        is_rel = bool((ginfo["condition"] == val_q0["condition"]) and (ginfo["subject"] != val_q0["subject"]))
+        ex_rows.append({
+            **r,
+            "subject": str(ginfo["subject"]),
+            "condition": str(ginfo["condition"]),
+            "relevant": is_rel,
+        })
 
     return {
         "train": {k: res_tr[k] for k in ("top1_accuracy", "precision_at_10", "query_cond_accuracy")},
         "validation": {k: res_va[k] for k in ("top1_accuracy", "precision_at_10", "query_cond_accuracy")},
-        "val_example_query": res_va["retrieval_rows"][:10],
+        "val_example_query_meta": {
+            "query_id": str(val_q0["id"]),
+            "true_subject": str(val_q0["subject"]),
+            "pred_subject": str(res_va["pred_subjects"][0]),
+            "true_condition": str(val_q0["condition"]),
+        },
+        "val_example_query": ex_rows,
     }
 
 
@@ -364,7 +397,7 @@ class CrossSpectralEEGGenerator:
             uniq_g = np.unique(g)
             subj_csds = [self._estimate_csd(X[g == ug], valid_mask) for ug in uniq_g]
             # Shrink each subject CSD slightly toward class global CSD for stability
-            subj_csds = [0.78 * cs + 0.22 * C_global for cs in subj_csds]
+            subj_csds = [0.85 * cs + 0.15 * C_global for cs in subj_csds]
             self.state_models[state] = {
                 "subj_csds": subj_csds,
                 "valid_mask": valid_mask,
