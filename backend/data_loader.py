@@ -338,8 +338,8 @@ def find_hackathon_root() -> Optional[Path]:
     if env_p:
         candidates.append(Path(env_p))
     candidates.extend([
-        Path(r"C:\Users\Евгений\OneDrive\Рабочий стол\Слайдер NeuroArt"),
         Path(__file__).resolve().parent.parent / "data",
+        Path(r"C:\Users\Евгений\OneDrive\Рабочий стол\Слайдер NeuroArt"),
     ])
     for p in candidates:
         if (p / "NeuroArt_Module_1" / "01_Visual_Audio" / "art.csv").exists():
