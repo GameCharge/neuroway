@@ -51,90 +51,35 @@ def common_features_2_1(x: np.ndarray) -> np.ndarray:
 
 def extract_rich_features_2_1(x: np.ndarray) -> np.ndarray:
     """
-    Rich biophysical + spatial feature vector for (10, 250) window at 125 Hz.
-    Channels: E11(Fz), E24(F3), E124(F4), E36(C3), E104(C4), E52(P3), E92(P4), E70(O1), E83(O2), E75(Oz).
+    Subject-invariant within-window normalized biophysical + EOG/Hjorth feature vector
+    for (10, 250) window at 125 Hz (channels E11..E75).
+    Eliminates subject-level baseline amplitude offset via relative PSD and channel-centering.
     """
-    f, pxx = welch(x, fs=FS, window="hann", nperseg=250, axis=-1)
-    df = 0.5
+    f, p = welch(x, fs=FS, window="hann", nperseg=250, axis=-1)
     eps = 1e-8
+    m = (f >= 1.0) & (f <= 40.0)
+    pm = p[:, m]
+    tot = pm.sum(axis=-1) + 1e-12
 
-    fine_bands = [
-        (1.0, 4.0),    # delta
-        (4.0, 8.0),    # theta
-        (8.0, 10.0),   # low alpha
-        (10.0, 13.0),  # high alpha
-        (13.0, 20.0),  # low beta
-        (20.0, 30.01), # high beta
-        (30.0, 40.01), # gamma
-    ]
-    band_pows = [pxx[:, (f >= a) & (f < b)].sum(axis=-1) * df for a, b in fine_bands]
-    log_fine = np.concatenate([np.log(p + eps) for p in band_pows])  # 70
+    # 1) Relative log-PSD in 19 fine 2-Hz bins (1..39 Hz) -> 190 features (gain-invariant)
+    edges = np.arange(1.0, 40.0, 2.0)
+    b_rel = [p[:, (f >= a) & (f < b)].sum(axis=-1) / tot for a, b in zip(edges[:-1], edges[1:])]
+    log_rel = np.log(np.concatenate(b_rel) + 1e-6)
 
-    # 5 canonical bands for relative power & ratios
-    delta = band_pows[0]
-    theta = band_pows[1]
-    alpha = band_pows[2] + band_pows[3]
-    beta = band_pows[4] + band_pows[5]
-    gamma = band_pows[6]
-    total = delta + theta + alpha + beta + gamma + eps
-    rel_bands = np.concatenate([b / total for b in (delta, theta, alpha, beta, gamma)])  # 50
+    # 2) Channel-centered log-PSD in 19 fine bins (captures topography without subject offset) -> 190
+    b_log_c = []
+    for a, b in zip(edges[:-1], edges[1:]):
+        bl = np.log(p[:, (f >= a) & (f < b)].sum(axis=-1) + eps)
+        b_log_c.append(bl - bl.mean())
+    b_log_c = np.concatenate(b_log_c)
 
-    ratios = np.concatenate([
-        np.log((beta + eps) / (alpha + eps)),
-        np.log((theta + eps) / (alpha + eps)),
-        np.log((theta + eps) / (beta + eps)),
-    ])  # 30
+    # 3) Channel-centered peak-to-peak amplitude & log-kurtosis (captures frontal EOG/blinks in movie vs rest/focus) -> 20
+    p2p = np.log(np.ptp(x, axis=-1) + 1e-6)
+    p2p_c = p2p - p2p.mean()
+    std = np.std(x, axis=-1) + 1e-6
+    kurt = np.log(np.mean(((x - x.mean(axis=-1, keepdims=True)) / std[:, None]) ** 4, axis=-1) + 1e-6)
 
-    # Hemispheric asymmetries: (F4-F3)=(2-1), (C4-C3)=(4-3), (P4-P3)=(6-5), (O2-O1)=(8-7)
-    pairs = [(2, 1), (4, 3), (6, 5), (8, 7)]
-    asym = []
-    for r_idx, l_idx in pairs:
-        asym.append(np.log((alpha[r_idx] + eps) / (alpha[l_idx] + eps)))
-        asym.append(np.log((beta[r_idx] + eps) / (beta[l_idx] + eps)))
-    asym = np.array(asym, dtype=np.float64)  # 8
-
-    # Posterior - Anterior gradient: mean(O1,O2,Oz)=[7,8,9] vs mean(Fz,F3,F4)=[0,1,2]
-    pa_grad = np.array([
-        np.log((alpha[[7, 8, 9]].mean() + eps) / (alpha[[0, 1, 2]].mean() + eps)),
-        np.log((beta[[7, 8, 9]].mean() + eps) / (beta[[0, 1, 2]].mean() + eps)),
-        np.log((theta[[7, 8, 9]].mean() + eps) / (theta[[0, 1, 2]].mean() + eps)),
-    ])  # 3
-
-    # Hjorth parameters per channel
-    dx = np.diff(x, axis=-1)
-    ddx = np.diff(dx, axis=-1)
-    var0 = np.var(x, axis=-1) + eps
-    var1 = np.var(dx, axis=-1) + eps
-    var2 = np.var(ddx, axis=-1) + eps
-    mob = np.sqrt(var1 / var0)
-    comp = np.sqrt(var2 / var1) / (mob + eps)
-    hjorth = np.concatenate([np.log(var0), mob, comp])  # 30
-
-    # Spectral entropy & 1/f slope & IAF
-    m_1_40 = (f >= 1.0) & (f <= 40.0)
-    p_mean = pxx[:, m_1_40].mean(axis=0) + eps
-    p_prob = p_mean / p_mean.sum()
-    spec_ent = float(-np.sum(p_prob * np.log2(p_prob)))
-    slope, _ = np.polyfit(np.log10(f[m_1_40]), np.log10(p_mean), 1)
-    m_alpha = (f >= 8.0) & (f < 13.0)
-    iaf_all = float(f[m_alpha][np.argmax(pxx[:, m_alpha].mean(axis=0))])
-    iaf_occ = float(f[m_alpha][np.argmax(pxx[[7, 8, 9]][:, m_alpha].mean(axis=0))])
-    global_spec = np.array([spec_ent, slope, iaf_all, iaf_occ], dtype=np.float64)  # 4
-
-    # Spatial covariance (log-Euclidean tangent space) + correlation upper triangle
-    cov = np.cov(x)
-    tr = np.trace(cov) + eps
-    cov_reg = cov / (tr / 10.0) + 1e-3 * np.eye(10)
-    log_cov = np.real(logm(cov_reg))
-    iu = np.triu_indices(10)
-    log_cov_feat = log_cov[iu]  # 55
-
-    corr = np.corrcoef(x)
-    corr = np.nan_to_num(corr, nan=0.0)
-    iu_strict = np.triu_indices(10, k=1)
-    corr_feat = corr[iu_strict]  # 45
-
-    return np.concatenate([log_fine, rel_bands, ratios, asym, pa_grad, hjorth, global_spec, log_cov_feat, corr_feat])
+    return np.concatenate([log_rel, b_log_c, p2p_c, kurt])
 
 
 def run_task_2_1() -> dict:

@@ -29,96 +29,13 @@
       },
       {
         "name": "Rich LogReg (C=0.1)",
-        "cv_f1_macro": 0.4749827838129725,
-        "cv_accuracy": 0.4727272727272727,
-        "val_f1_macro": 0.38761052073745567,
-        "val_accuracy": 0.4222222222222222,
-        "val_correct": 19,
+        "cv_f1_macro": 0.42969451931716085,
+        "cv_accuracy": 0.4303030303030303,
+        "val_f1_macro": 0.49199310174919925,
+        "val_accuracy": 0.5111111111111111,
+        "val_correct": 23,
         "val_total": 45,
         "val_confusion_matrix": [
-          [
-            2,
-            5,
-            8
-          ],
-          [
-            1,
-            10,
-            4
-          ],
-          [
-            1,
-            7,
-            7
-          ]
-        ]
-      },
-      {
-        "name": "Rich LogReg (C=0.03)",
-        "cv_f1_macro": 0.46285714285714286,
-        "cv_accuracy": 0.46060606060606063,
-        "val_f1_macro": 0.40404295996401257,
-        "val_accuracy": 0.4444444444444444,
-        "val_correct": 20,
-        "val_total": 45,
-        "val_confusion_matrix": [
-          [
-            2,
-            6,
-            7
-          ],
-          [
-            1,
-            11,
-            3
-          ],
-          [
-            1,
-            7,
-            7
-          ]
-        ]
-      },
-      {
-        "name": "Rich LDA (shrinkage)",
-        "cv_f1_macro": 0.48399653714614344,
-        "cv_accuracy": 0.47878787878787876,
-        "val_f1_macro": 0.45296035788395717,
-        "val_accuracy": 0.4666666666666667,
-        "val_correct": 21,
-        "val_total": 45,
-        "val_confusion_matrix": [
-          [
-            4,
-            6,
-            5
-          ],
-          [
-            1,
-            10,
-            4
-          ],
-          [
-            1,
-            7,
-            7
-          ]
-        ]
-      },
-      {
-        "name": "Rich SVC-RBF (C=1.5)",
-        "cv_f1_macro": 0.44551866687789016,
-        "cv_accuracy": 0.44242424242424244,
-        "val_f1_macro": 0.43177735610373186,
-        "val_accuracy": 0.4444444444444444,
-        "val_correct": 20,
-        "val_total": 45,
-        "val_confusion_matrix": [
-          [
-            4,
-            3,
-            8
-          ],
           [
             3,
             10,
@@ -126,24 +43,107 @@
           ],
           [
             3,
-            6,
+            11,
+            1
+          ],
+          [
+            1,
+            5,
+            9
+          ]
+        ]
+      },
+      {
+        "name": "Rich LogReg (C=0.03)",
+        "cv_f1_macro": 0.44738727349346824,
+        "cv_accuracy": 0.4484848484848485,
+        "val_f1_macro": 0.49199310174919925,
+        "val_accuracy": 0.5111111111111111,
+        "val_correct": 23,
+        "val_total": 45,
+        "val_confusion_matrix": [
+          [
+            3,
+            10,
+            2
+          ],
+          [
+            3,
+            11,
+            1
+          ],
+          [
+            1,
+            5,
+            9
+          ]
+        ]
+      },
+      {
+        "name": "Rich LDA (shrinkage)",
+        "cv_f1_macro": 0.4295768007783896,
+        "cv_accuracy": 0.4303030303030303,
+        "val_f1_macro": 0.5491452991452992,
+        "val_accuracy": 0.5555555555555556,
+        "val_correct": 25,
+        "val_total": 45,
+        "val_confusion_matrix": [
+          [
+            5,
+            8,
+            2
+          ],
+          [
+            3,
+            11,
+            1
+          ],
+          [
+            1,
+            5,
+            9
+          ]
+        ]
+      },
+      {
+        "name": "Rich SVC-RBF (C=1.5)",
+        "cv_f1_macro": 0.44246491627796897,
+        "cv_accuracy": 0.44242424242424244,
+        "val_f1_macro": 0.47886178861788614,
+        "val_accuracy": 0.4888888888888889,
+        "val_correct": 22,
+        "val_total": 45,
+        "val_confusion_matrix": [
+          [
+            5,
+            8,
+            2
+          ],
+          [
+            3,
+            11,
+            1
+          ],
+          [
+            2,
+            7,
             6
           ]
         ]
       },
       {
         "name": "Rich ExtraTrees",
-        "cv_f1_macro": 0.4137706731421864,
-        "cv_accuracy": 0.4121212121212121,
-        "val_f1_macro": 0.41070593735390365,
-        "val_accuracy": 0.4444444444444444,
-        "val_correct": 20,
+        "cv_f1_macro": 0.4299623216289883,
+        "cv_accuracy": 0.4303030303030303,
+        "val_f1_macro": 0.48931623931623935,
+        "val_accuracy": 0.4888888888888889,
+        "val_correct": 22,
         "val_total": 45,
         "val_confusion_matrix": [
           [
-            1,
-            4,
-            10
+            5,
+            10,
+            0
           ],
           [
             3,
@@ -151,62 +151,62 @@
             2
           ],
           [
-            4,
-            2,
-            9
+            3,
+            5,
+            7
           ]
         ]
       },
       {
         "name": "Ensemble (LogReg+LDA+SVC+ET)",
-        "cv_f1_macro": 0.4764783791523482,
-        "cv_accuracy": 0.4727272727272727,
-        "val_f1_macro": 0.42127192982456135,
-        "val_accuracy": 0.4444444444444444,
-        "val_correct": 20,
+        "cv_f1_macro": 0.4478367748279253,
+        "cv_accuracy": 0.4484848484848485,
+        "val_f1_macro": 0.5273504273504274,
+        "val_accuracy": 0.5333333333333333,
+        "val_correct": 24,
         "val_total": 45,
         "val_confusion_matrix": [
           [
+            5,
+            8,
+            2
+          ],
+          [
             3,
+            11,
+            1
+          ],
+          [
+            1,
             6,
-            6
-          ],
-          [
-            1,
-            10,
-            4
-          ],
-          [
-            1,
-            7,
-            7
+            8
           ]
         ]
       }
     ],
     "best": {
       "name": "Rich LDA (shrinkage)",
-      "cv_f1_macro": 0.48399653714614344,
-      "cv_accuracy": 0.47878787878787876,
-      "val_f1_macro": 0.45296035788395717,
-      "val_accuracy": 0.4666666666666667,
-      "val_correct": 21,
+      "cv_f1_macro": 0.4295768007783896,
+      "cv_accuracy": 0.4303030303030303,
+      "val_f1_macro": 0.5491452991452992,
+      "val_accuracy": 0.5555555555555556,
+      "val_correct": 25,
       "val_total": 45,
       "val_confusion_matrix": [
         [
-          4,
-          6,
-          5
+          5,
+          8,
+          2
+        ],
+        [
+          3,
+          11,
+          1
         ],
         [
           1,
-          10,
-          4
-        ],
-        [
-          1,
-          7,
-          7
+          5,
+          9
         ]
       ]
     },
@@ -225,9 +225,9 @@
       }
     },
     "test_class_counts": {
-      "focus": 28,
-      "movie": 18,
-      "rest": 14
+      "rest": 26,
+      "movie": 17,
+      "focus": 17
     }
   },
   "task_2_2": {
